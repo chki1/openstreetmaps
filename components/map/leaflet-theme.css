@@ -31,11 +31,28 @@
   }
 }
 
-/* --- Монгол Улсаас гадна талыг далдлах маск, хилийн шугам --- */
+/*
+ * --- Монгол Улсаас гадна тал: бүдэг (blur) газрын зураг, дээр нь бүдэг өнгө, хилийн шугам ---
+ * Тод tile-ууд хилээр тайрагддаг тул гадна талд зөвхөн бүдэг дэвсгэр харагдана.
+ */
+
+.leaflet-container .leaflet-osm-backdrop-pane {
+  filter: blur(3px) saturate(0.8);
+}
 
 .leaflet-container .osm-mask {
   fill: var(--map-mask);
-  fill-opacity: 1;
+  fill-opacity: 0.4;
+}
+
+/* "Ил тод байдлыг багасгах" тохиргоотой үед гадна талыг өмнөх шигээ бүрэн далдална. */
+@media (prefers-reduced-transparency: reduce) {
+  .leaflet-container .leaflet-osm-backdrop-pane {
+    display: none;
+  }
+  .leaflet-container .osm-mask {
+    fill-opacity: 1;
+  }
 }
 
 .leaflet-container .osm-border {

@@ -1,7 +1,7 @@
 import * as L from "leaflet";
 import { MONGOLIA_BBOX, MONGOLIA_PAN_LIMIT, MONGOLIA_RING } from "../../lib/geo/mongolia";
 
-// Газрын зургийн тохиргоо (/map хуудас). Монгол Улсаас гадна талыг бүрэн далдалж,
+// Газрын зургийн тохиргоо (/map хуудас). Монгол Улсаас гадна талыг бүдгэрүүлж (blur),
 // чирэх/холдуулах хязгаар тогтооно.
 
 export type BasemapId = "standard" | "topo" | "satellite";
@@ -87,6 +87,54 @@ function panLimitBounds(): L.LatLngBounds {
   return L.latLngBounds([p.south, p.west], [p.north, p.east]);
 }
 
+/** Бүдэг дэвсгэрийн хүрээ: хамгийн холдуулсан үед ч дэлгэцийн булан хоосон үлдэхгүй. */
+function backdropBounds(): L.LatLngBounds {
+  const b = MONGOLIA_BBOX;
+  return L.latLngBounds([b.south - 8, b.west - 14], [b.north + 8, b.east + 14]);
+}
+
+/**
+ * Бүдэг дэвсгэрийн хамгийн нарийн tile-ийн түвшин. Үүнээс цааш томруулахад tile-ыг сунгаж харуулна
+ * (нэмэлт бүдгэрэл). 13 хүртэл тод давхаргатай ижил tile тул ихэнх нь кэшээс ачаална.
+ */
+const BACKDROP_MAX_NATIVE_ZOOM = 13;
+
+/**
+ * Давхаргын tile бүрийг Монголын хилээр тайрна; гадна тал нь доорх бүдэг дэвсгэрээр харагдана.
+ * Тайралтыг tile-д өөрт нь тавьдаг тул томруулах хөдөлгөөний үеэр ч хилтэй яг давхцана.
+ */
+function clipToMongolia(layer: L.TileLayer, map: L.Map, ring: readonly L.LatLngTuple[]): void {
+  const projected = new Map<number, L.Point[]>();
+  layer.on("tileloadstart", (event) => {
+    const { tile, coords } = event as L.TileEvent;
+    const size = layer.getTileSize();
+    let points = projected.get(coords.z);
+    if (!points) {
+      points = ring.map((ll) => map.project(ll, coords.z));
+      projected.set(coords.z, points);
+    }
+    const origin = L.point(coords.x * size.x, coords.y * size.y);
+    const inside = L.PolyUtil.clipPolygon(
+      points.map((p) => p.subtract(origin)),
+      L.bounds([0, 0], [size.x, size.y]),
+    );
+    if (inside.length < 3) {
+      tile.style.visibility = "hidden"; // бүхэлдээ гадна
+      return;
+    }
+    if (polygonArea(inside) >= size.x * size.y - 1) return; // бүхэлдээ дотор
+    tile.style.clipPath = `polygon(${inside.map((p) => `${p.x.toFixed(1)}px ${p.y.toFixed(1)}px`).join(",")})`;
+  });
+}
+
+function polygonArea(points: L.Point[]): number {
+  let sum = 0;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    sum += (points[j].x + points[i].x) * (points[j].y - points[i].y);
+  }
+  return Math.abs(sum / 2);
+}
+
 export function prefersReducedMotion(): boolean {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
@@ -98,8 +146,8 @@ export type MongoliaMap = {
 
 /**
  * Монгол Улсад хязгаарлагдсан газрын зураг үүсгэнэ:
- *  - хилээс гадна талыг "osm-mask" давхаргаар бүрэн бүрхэж, хилийг тодруулна;
- *  - tile-ыг зөвхөн Монгол орчмоос татна;
+ *  - хилээс гадна тал бүдэг (blur) дэвсгэрээр, "osm-mask" бүдэг өнгөөр харагдаж, хилийг тодруулна;
+ *  - тод tile-ыг зөвхөн Монголын нутгаар, бүдэг дэвсгэрийг ойр орчмоор татна;
  *  - хязгаараас гадна чирэх боломжгүй, бүх нутгийг харуулахаас илүү холдуулахгүй.
  */
 export function createMongoliaMap(
@@ -125,8 +173,10 @@ export function createMongoliaMap(
     L.control.scale({ position: "bottomleft", imperial: false, maxWidth: 110 }).addTo(map);
   }
 
-  // Давхаргын дараалал: tile (200) < маск (350) < хил (360) < бусад давхарга (400) < marker (600).
+  // Давхаргын дараалал: бүдэг дэвсгэр (150) < tile (200) < нэр (300) < маск (350) < хил (360)
+  // < бусад давхарга (400) < marker (600).
   for (const [name, z] of [
+    ["osm-backdrop", "150"],
     ["osm-mask", "350"],
     ["osm-border", "360"],
   ] as const) {
@@ -153,37 +203,58 @@ export function createMongoliaMap(
   L.polygon(ring, { pane: "osm-border", className: "osm-border-halo", interactive: false, fill: false, weight: 8 }).addTo(map);
   L.polygon(ring, { pane: "osm-border", className: "osm-border", interactive: false, fill: false, weight: 1.6 }).addTo(map);
 
-  // Нэрийн давхарга нь tile-ийн дээр, маскийн доор байна (маск гадна талын нэрийг ч далдална).
+  // Нэрийн давхарга нь tile-ийн дээр, маскийн доор байна. Хилээр тайрдаг тул гадна талд нэр гарахгүй.
   const labelsPane = map.createPane("osm-labels");
   labelsPane.style.zIndex = "300";
   labelsPane.style.pointerEvents = "none";
 
+  // Тод tile нь зөвхөн Монголын нутгийг хамарсан tile-ыг татна (гадна талыг хилээр тайрна).
+  const sharpBounds = mongoliaBounds().pad(0.01);
+
+  let backdrop: L.TileLayer | null = null;
   let tiles: L.TileLayer | null = null;
   let labels: L.TileLayer | null = null;
   let current: BasemapId | null = null;
   function setBasemap(id: BasemapId) {
     if (id === current) return;
     const def = BASEMAPS[id];
+    const tone = def.photo ? "osm-tiles--photo" : "osm-tiles--invertible";
+    backdrop?.remove();
     tiles?.remove();
     labels?.remove();
     labels = null;
+    // Ижил зургийг бүдгэрүүлж хилээс гадна харуулна. Эх сурвалж нь доорх тод давхаргатай ижил тул
+    // attribution давхардуулахгүй.
+    backdrop = L.tileLayer(def.url, {
+      subdomains: def.subdomains ?? "abc",
+      maxNativeZoom: Math.min(def.maxNativeZoom, BACKDROP_MAX_NATIVE_ZOOM),
+      maxZoom: 19,
+      bounds: backdropBounds(),
+      pane: "osm-backdrop",
+      updateWhenZooming: false,
+      className: `osm-tiles osm-tiles--backdrop ${tone}`,
+    }).addTo(map);
     tiles = L.tileLayer(def.url, {
       attribution: def.attribution,
       subdomains: def.subdomains ?? "abc",
       maxNativeZoom: def.maxNativeZoom,
       maxZoom: 19,
-      bounds: limit, // хязгаараас гадуурх tile-ыг огт татахгүй
-      className: def.photo ? "osm-tiles osm-tiles--photo" : "osm-tiles osm-tiles--invertible",
-    }).addTo(map);
+      bounds: sharpBounds,
+      className: `osm-tiles ${tone}`,
+    });
+    clipToMongolia(tiles, map, ring);
+    tiles.addTo(map);
     if (def.labels) {
       labels = L.tileLayer(def.labels.url, {
         attribution: def.labels.attribution,
         maxNativeZoom: def.labels.maxNativeZoom,
         maxZoom: 19,
-        bounds: limit,
+        bounds: sharpBounds,
         pane: "osm-labels",
         className: "osm-tiles osm-tiles--labels",
-      }).addTo(map);
+      });
+      clipToMongolia(labels, map, ring);
+      labels.addTo(map);
     }
     // Хилийн өнгө зэргийг CSS-ээр дэвсгэрээс хамааруулна.
     container.dataset.basemap = id;
