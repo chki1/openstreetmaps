@@ -69,6 +69,36 @@ export const ROAD_KM_FROM_UB: Readonly<Record<string, number>> = {
 };
 
 /**
+ * Аймгийн төв ба нийслэлийн pin-ий цэгийн далайн түвшнээс дээших өндөр, м.
+ * Open-Meteo Elevation API (Copernicus DEM 90 м) — газрын зургийн картын өндөршилтэй ижил эх сурвалж.
+ * 2026 оны 11-р сард татав; нүүр хуудсанд интернэтгүйгээр шууд харуулахад зориулав.
+ */
+export const ELEVATION_M: Readonly<Record<string, number>> = {
+  ulaanbaatar: 1298,
+  arkhangai: 1703,
+  "bayan-ulgii": 1719,
+  bayankhongor: 1879,
+  bulgan: 1206,
+  "govi-altai": 2161,
+  govisumber: 1285,
+  "darkhan-uul": 685,
+  dornogovi: 958,
+  dornod: 747,
+  dundgovi: 1424,
+  zavkhan: 1757,
+  orkhon: 1348,
+  uvurkhangai: 1838,
+  umnugovi: 1473,
+  sukhbaatar: 993,
+  selenge: 619,
+  tuv: 1517,
+  uvs: 937,
+  khovd: 1397,
+  khuvsgul: 1280,
+  khentii: 1031,
+};
+
+/**
  * Цэг аймгийн төвийн (pin-ий) байршилтай давхцаж байвал тэр төвийг буцаана.
  * Pin дээр дарах, хайлтаас сонгох, сүүлд хайсан болон хуваалцсан холбоосоор нээх бүгд ижил координаттай.
  */

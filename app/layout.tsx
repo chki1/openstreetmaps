@@ -22,7 +22,8 @@ export const metadata: Metadata = {
     default: SITE_NAME,
     template: `%s · ${SITE_NAME}`,
   },
-  description: "Байгалийн болон орчны эрсдэлийг газрын зураг дээр бүртгэх, хянах систем.",
+  description:
+    "Монгол Улсын аймгийн төвүүд, нийслэл Улаанбаатар ба дүүргүүдийн байршил, өндөр, зай, товч түүхийг газрын зураг дээр харуулна.",
 };
 
 export const viewport: Viewport = {

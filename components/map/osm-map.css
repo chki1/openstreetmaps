@@ -242,13 +242,6 @@
     line-height: 1.25;
 }
 
-.osm-panel__count {
-    margin: 0;
-    font-size: 14px;
-    color: var(--muted);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
 
 .osm-panel__body {
     flex: 1;
@@ -444,18 +437,6 @@ section+.osm-section {
     font-weight: 600;
 }
 
-.osm-note {
-    margin: 0 0 8px;
-    font-size: 14px;
-    line-height: 1.5;
-    color: var(--muted);
-}
-
-.osm-note--legend {
-    margin: 14px 0 10px;
-    font-size: 13px;
-}
-
 
 /* Давхарга */
 
@@ -500,11 +481,6 @@ section+.osm-section {
     font-variant-numeric: tabular-nums;
 }
 
-.osm-layers--admin {
-    margin-bottom: 12px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid var(--line);
-}
 
 .osm-layer:has(.osm-switch:not(:checked)) .osm-layer__glyph,
 .osm-layer:has(.osm-switch:not(:checked)) .osm-layer__name {
@@ -550,32 +526,6 @@ section+.osm-section {
 .osm-switch:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
-}
-
-.osm-levels {
-    list-style: none;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin: 0;
-    padding: 0;
-}
-
-.osm-level {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 4px 11px 4px 9px;
-    font-size: 13px;
-    background: var(--sunken);
-    border-radius: 999px;
-    box-shadow: inset 0 0 0 1px var(--line);
-}
-
-.osm-level__dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
 }
 
 
@@ -669,19 +619,3 @@ section+.osm-section {
 }
 
 
-/* --- Эрсдлийн marker (L.divIcon) --- */
-
-.osm-risk-icon {
-    background: none;
-    border: none;
-}
-
-.osm-risk-icon svg {
-    display: block;
-    filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.35));
-    transition: transform 150ms;
-}
-
-.osm-risk-icon:hover svg {
-    transform: scale(1.15);
-}

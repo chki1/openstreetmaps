@@ -5,11 +5,8 @@ import { useMemo, useState, type ReactNode } from "react";
 import { CENTER_HISTORY } from "../../lib/geo/center-history";
 import { findCenterAt, ROAD_KM_FROM_UB } from "../../lib/geo/places";
 import { weatherLabel } from "../../lib/geo/services";
-import { formatDistance, formatDms, formatLatLng, haversineKm } from "../../lib/geo/util";
-import { formatCount } from "../../lib/risk/format";
-import { LEVEL_COLORS } from "../../lib/risk/labels";
-import type { RiskRecord } from "../../lib/risk/types";
-import { CategoryGlyph } from "../risk/CategoryGlyph";
+import { formatCount } from "../../lib/format";
+import { formatDistance, formatDms, formatLatLng } from "../../lib/geo/util";
 import { CopyButton } from "../ui/CopyButton";
 import {
   IconClock,
@@ -19,14 +16,10 @@ import {
   IconExternal,
   IconGlobe,
   IconMountain,
-  IconPlus,
-  IconRadar,
   IconRoad,
   IconShare,
 } from "../ui/icons";
 import { usePlaceDetails, type Loadable } from "./usePlaceDetails";
-
-const NEARBY_KM = 5;
 
 export type PointSelection = {
   lat: number;
@@ -106,17 +99,7 @@ function ActionButton({
   );
 }
 
-export default function PlaceCard({
-  point,
-  records,
-  onClose,
-  onSelectRisk,
-}: {
-  point: PointSelection;
-  records: RiskRecord[];
-  onClose: () => void;
-  onSelectRisk: (r: RiskRecord) => void;
-}) {
+export default function PlaceCard({ point, onClose }: { point: PointSelection; onClose: () => void }) {
   const { lat, lng } = point;
   const details = usePlaceDetails(lat, lng);
   const [shareNote, setShareNote] = useState<string | null>(null);
@@ -135,20 +118,6 @@ export default function PlaceCard({
   const roadKm = center ? ROAD_KM_FROM_UB[center.id] : undefined;
   const elevation = details.conditions.status === "ok" ? details.conditions.data.elevationM : null;
   const belowSeaLevel = elevation !== null && elevation < 0;
-
-  const nearby = useMemo(
-    () =>
-      records
-        .map((r) => ({ record: r, km: haversineKm({ lat, lng }, r) }))
-        .filter((x) => x.km <= NEARBY_KM)
-        .sort((a, b) => a.km - b.km),
-    [records, lat, lng],
-  );
-
-  const reportParams = new URLSearchParams({ lat: lat.toFixed(6), lng: lng.toFixed(6) });
-  if (info?.province) reportParams.set("province", info.province);
-  if (info?.district) reportParams.set("district", info.district);
-  if (info?.subdistrict) reportParams.set("subdistrict", info.subdistrict);
 
   async function share() {
     const url = new URL(`/map?lat=${lat.toFixed(6)}&lng=${lng.toFixed(6)}`, window.location.origin).toString();
@@ -190,19 +159,17 @@ export default function PlaceCard({
         </button>
       </div>
 
-      <div className="grid grid-cols-3 gap-2">
-        <ActionButton primary label="Мэдээлэх" href={`/report?${reportParams.toString()}`}>
-          <IconPlus size={19} />
-        </ActionButton>
-        <ActionButton label="Хуваалцах" onClick={share}>
-          <IconShare size={19} />
-        </ActionButton>
+      <div className="grid grid-cols-2 gap-2">
         <ActionButton
+          primary
           label="Чиглэл"
           external
           href={`https://www.openstreetmap.org/directions?route=%3B${lat.toFixed(6)}%2C${lng.toFixed(6)}#map=14/${lat.toFixed(5)}/${lng.toFixed(5)}`}
         >
           <IconDirections size={19} />
+        </ActionButton>
+        <ActionButton label="Хуваалцах" onClick={share}>
+          <IconShare size={19} />
         </ActionButton>
       </div>
       {shareNote && (
@@ -277,29 +244,6 @@ export default function PlaceCard({
               </>
             ),
             "w-36",
-          )}
-        </Row>
-
-        <Row icon={<IconRadar size={17} />} label={`${NEARBY_KM} км радиус дахь эрсдэл`}>
-          {nearby.length === 0 ? (
-            <span className="text-muted">Бүртгэгдсэн эрсдэл алга.</span>
-          ) : (
-            <ul className="mt-1 flex flex-col gap-1">
-              {nearby.slice(0, 4).map(({ record, km }) => (
-                <li key={record.id}>
-                  <button
-                    type="button"
-                    onClick={() => onSelectRisk(record)}
-                    className="flex w-full items-center gap-2 rounded-lg text-left hover:underline"
-                  >
-                    <CategoryGlyph category={record.category} size={13} color={LEVEL_COLORS[record.level]} />
-                    <span className="min-w-0 flex-1 truncate">{record.title}</span>
-                    <span className="shrink-0 text-[12px] tabular-nums text-muted">{formatDistance(km)}</span>
-                  </button>
-                </li>
-              ))}
-              {nearby.length > 4 && <li className="text-[13px] text-muted">бас {nearby.length - 4} бүртгэл</li>}
-            </ul>
           )}
         </Row>
       </div>

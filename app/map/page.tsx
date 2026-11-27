@@ -1,13 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import MapLoader from "../../components/map/MapLoader";
-import { getRiskRecords } from "../../lib/risk/records";
-import type { RiskRecord } from "../../lib/risk/types";
 
 export const metadata: Metadata = {
-  title: "Эрсдэлийн зураг",
+  title: "Газрын зураг",
   description:
-    "Монгол Улсын газрын зураг: эрсдлийн бүртгэл, хаяг ба what3words хайлт, дурын цэгийн өндөршил, цаг агаар.",
+    "Монгол Улсын газрын зураг: аймгийн төвүүд, нийслэлийн дүүргүүд, хаяг ба what3words хайлт, дурын цэгийн өндөршил, цаг агаар.",
 };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -22,35 +20,31 @@ function coordinate(v: string | undefined, min: number, max: number): number | n
   return n >= min && n <= max ? n : null;
 }
 
+function zoomLevel(v: string | undefined): number | null {
+  if (!v || !/^\d{1,2}$/.test(v)) return null;
+  const n = Number(v);
+  return n >= 3 && n <= 19 ? n : null;
+}
+
 export default function MapPage(props: PageProps<"/map">) {
-  const records = getRiskRecords();
   return (
     <main className="osm-page">
-      <h1 className="sr-only">Эрсдэлийн зураг</h1>
+      <h1 className="sr-only">Газрын зураг</h1>
       <Suspense fallback={<div className="osm-loading">Газрын зураг ачаалж байна…</div>}>
-        <MapContent searchParams={props.searchParams as SearchParams} records={records} />
+        <MapContent searchParams={props.searchParams as SearchParams} />
       </Suspense>
     </main>
   );
 }
 
-async function MapContent({ searchParams, records }: { searchParams: SearchParams; records: RiskRecord[] }) {
+async function MapContent({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
-  const risk = first(params.risk);
-  const initialRiskId = risk && risk.length > 0 ? risk : null;
   const lat = coordinate(first(params.lat), -90, 90);
   const lng = coordinate(first(params.lng), -180, 180);
   const initialPoint = lat !== null && lng !== null ? { lat, lng } : null;
+  const initialZoom = initialPoint ? zoomLevel(first(params.z)) : null;
   const initialQuery = (first(params.q) ?? "").trim().slice(0, 200);
   // key: URL өөрчлөгдөж шинээр орж ирэхэд газрын зургийг дахин үүсгэж анхны байрлалыг тохируулна.
-  const key = `${initialRiskId ?? ""}|${lat ?? ""},${lng ?? ""}|${initialQuery}`;
-  return (
-    <MapLoader
-      key={key}
-      records={records}
-      initialRiskId={initialRiskId}
-      initialPoint={initialPoint}
-      initialQuery={initialQuery}
-    />
-  );
+  const key = `${lat ?? ""},${lng ?? ""},${initialZoom ?? ""}|${initialQuery}`;
+  return <MapLoader key={key} initialPoint={initialPoint} initialZoom={initialZoom} initialQuery={initialQuery} />;
 }

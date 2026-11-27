@@ -51,7 +51,7 @@ export function addAdminLayers(map: L.Map, onCenterClick: (center: AimagCenter) 
       title: label,
       alt: label,
       riseOnHover: true,
-      // Эрсдлийн marker-ийн доор байна (тэдгээр нь илүү чухал).
+      // Сонгосон цэгийн pin-ий доор байна.
       zIndexOffset: capital ? -100 : -200,
     })
       .bindTooltip(

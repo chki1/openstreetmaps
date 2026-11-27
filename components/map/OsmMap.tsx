@@ -12,9 +12,8 @@ import {
 } from "react";
 import * as L from "leaflet";
 import { isInMongolia, type LatLng } from "../../lib/geo/mongolia";
+import { findCenterAt } from "../../lib/geo/places";
 import { w3wToPoint } from "../../lib/geo/services";
-import { LEVEL_COLORS } from "../../lib/risk/labels";
-import { RISK_CATEGORIES, type RiskCategory, type RiskRecord } from "../../lib/risk/types";
 import { IconClose, IconExitFullscreen, IconFitBounds, IconFullscreen, IconLocate, IconNavigate } from "../ui/icons";
 import BasemapPicker from "./BasemapPicker";
 import MapSidePanel from "./MapSidePanel";
@@ -32,8 +31,7 @@ import {
 } from "./mapSetup";
 import type { AimagCenter } from "../../lib/geo/places";
 import { addAdminLayers, type AdminLayers } from "./adminLayers";
-import { riskIcon } from "./mapHelpers";
-import type { AdminLayerState, LayerState, MapSelection } from "./types";
+import type { AdminLayerState, MapSelection } from "./types";
 import { useMapSearch, type SearchItem } from "./useMapSearch";
 import { useSheet, type Detent } from "./useSheet";
 
@@ -48,14 +46,11 @@ const GEO_ERRORS: Record<number, string> = {
   3: "Байршлыг тодорхойлж байна…",
 };
 
-const ALL_LAYERS_ON = Object.fromEntries(RISK_CATEGORIES.map((c) => [c, true])) as LayerState;
-
 type Props = {
-  records: RiskRecord[];
-  /** URL-аас ирсэн бүртгэлийн дугаар (жишээ: /map?risk=ЭР-...). */
-  initialRiskId: string | null;
   /** URL-аас ирсэн цэг (жишээ: /map?lat=47.9&lng=106.9) — хуваалцсан холбоос. */
   initialPoint: LatLng | null;
+  /** URL-аас ирсэн томруулалт (/map?...&z=12). Байхгүй бол аймгийн төвд 12, бусад цэгт 15. */
+  initialZoom: number | null;
   /** Нүүр хуудасны хайлтаас ирсэн текст (/map?q=...). */
   initialQuery: string;
 };
@@ -64,16 +59,10 @@ type Notice = { text: string; tone: "info" | "error" };
 
 type MapHandlers = {
   mapClick: (lat: number, lng: number) => void;
-  riskClick: (r: RiskRecord) => void;
   centerClick: (c: AimagCenter) => void;
   userDotClick: (p: LatLng) => void;
   clear: () => void;
 };
-
-function setLayerVisible(map: L.Map, layer: L.LayerGroup, visible: boolean) {
-  if (visible && !map.hasLayer(layer)) layer.addTo(map);
-  if (!visible && map.hasLayer(layer)) map.removeLayer(layer);
-}
 
 function useMediaQuery(query: string): boolean {
   return useSyncExternalStore(
@@ -88,10 +77,9 @@ function useMediaQuery(query: string): boolean {
 }
 
 /** URL-ийг навигацигүйгээр шинэчилнэ: холбоосыг хуваалцах, хуудсыг дахин ачаалахад сонголт хадгалагдана. */
-function syncUrl(state: LatLng | { risk: string } | null) {
+function syncUrl(state: LatLng | null) {
   const params = new URLSearchParams();
-  if (state && "risk" in state) params.set("risk", state.risk);
-  else if (state) {
+  if (state) {
     params.set("lat", state.lat.toFixed(6));
     params.set("lng", state.lng.toFixed(6));
   }
@@ -99,7 +87,7 @@ function syncUrl(state: LatLng | { risk: string } | null) {
   window.history.replaceState(null, "", qs ? `/map?${qs}` : "/map");
 }
 
-export default function OsmMap({ records, initialRiskId, initialPoint, initialQuery }: Props) {
+export default function OsmMap({ initialPoint, initialZoom, initialQuery }: Props) {
   const stageRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -108,9 +96,7 @@ export default function OsmMap({ records, initialRiskId, initialPoint, initialQu
   // Map үүссэн эсэхийг React-д мэдэгдэхийн тулд state-д хадгалдаг (effect-үүдийн dependency).
   const [map, setMap] = useState<L.Map | null>(null);
 
-  const riskGroupsRef = useRef<Map<RiskCategory, L.LayerGroup>>(new Map());
   const adminLayersRef = useRef<AdminLayers | null>(null);
-  const highlightRef = useRef<L.CircleMarker | null>(null);
   const pinRef = useRef<L.Marker | null>(null);
 
   // Live location (geolocation)
@@ -124,29 +110,30 @@ export default function OsmMap({ records, initialRiskId, initialPoint, initialQu
 
   const compact = useMediaQuery(COMPACT_QUERY);
 
-  const initialRecord = useMemo(
-    () => (initialRiskId ? records.find((r) => r.id === initialRiskId) : undefined),
-    [records, initialRiskId],
-  );
   const startPoint = useMemo(
-    () => (!initialRecord && initialPoint && isInMongolia(initialPoint.lat, initialPoint.lng, 1) ? initialPoint : null),
-    [initialRecord, initialPoint],
+    () => (initialPoint && isInMongolia(initialPoint.lat, initialPoint.lng, 1) ? initialPoint : null),
+    [initialPoint],
   );
+  // Нүүр хуудас эсвэл хуваалцсан холбоосоор аймгийн төв рүү орж ирсэн бол нэр, аймгийг нь шууд харуулна.
+  const startCenter = useMemo(() => (startPoint ? findCenterAt(startPoint.lat, startPoint.lng) : undefined), [startPoint]);
 
-  const initialDetent: Detent = initialQuery ? "full" : initialRecord || startPoint ? "half" : "peek";
+  const initialDetent: Detent = initialQuery ? "full" : startPoint ? "half" : "peek";
   const shellRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const headRef = useRef<HTMLDivElement>(null);
   const sheet = useSheet(compact, initialDetent, { panelRef, headRef, shellRef });
 
   const [selection, setSelection] = useState<MapSelection | null>(() =>
-    initialRecord
-      ? { kind: "risk", record: initialRecord }
-      : startPoint
-        ? { kind: "point", lat: startPoint.lat, lng: startPoint.lng }
-        : null,
+    startPoint
+      ? {
+          kind: "point",
+          lat: startPoint.lat,
+          lng: startPoint.lng,
+          title: startCenter?.name,
+          subtitle: startCenter?.province,
+        }
+      : null,
   );
-  const [layers, setLayers] = useState<LayerState>(ALL_LAYERS_ON);
   const [adminLayers, setAdminLayers] = useState<AdminLayerState>({ centers: true, districts: true });
   const [basemap, setBasemap] = useState<BasemapId>(() => readBasemap());
   const initialBasemapRef = useRef(basemap);
@@ -158,16 +145,7 @@ export default function OsmMap({ records, initialRiskId, initialPoint, initialQu
     const c = mapRef.current?.getCenter();
     return c ? { lat: c.lat, lng: c.lng } : null;
   }, []);
-  const search = useMapSearch({ records, getFocus, initialQuery });
-
-  const categoryCounts = useMemo(
-    () =>
-      Object.fromEntries(RISK_CATEGORIES.map((c) => [c, records.filter((r) => r.category === c).length])) as Record<
-        RiskCategory,
-        number
-      >,
-    [records],
-  );
+  const search = useMapSearch({ getFocus, initialQuery });
 
   // Газрын зургийн listener-үүдэд хэрэгтэй сүүлийн утгууд (listener-ийг дахин холбохгүйн тулд ref-д).
   const latest = useRef({ compact, occlusion: sheet.occlusion, halfHeight: sheet.visibleFor("half") });
@@ -188,23 +166,12 @@ export default function OsmMap({ records, initialRiskId, initialPoint, initialQu
     [],
   );
 
-  // --- Тэмдэглэгээ (pin, ринг) ---
+  // --- Тэмдэглэгээ (pin) ---
 
   const placePin = useCallback((m: L.Map, lat: number, lng: number) => {
     pinRef.current?.remove();
     // Шинээр нэмэх бүрт буух хөдөлгөөн дахин тоглоно.
     pinRef.current = L.marker([lat, lng], { icon: pinIcon(), interactive: false, keyboard: false, zIndexOffset: 1000 }).addTo(m);
-  }, []);
-
-  const showHighlight = useCallback((m: L.Map, r: RiskRecord) => {
-    highlightRef.current?.remove();
-    highlightRef.current = L.circleMarker([r.lat, r.lng], {
-      radius: 18,
-      color: LEVEL_COLORS[r.level],
-      weight: 3,
-      fill: false,
-      interactive: false,
-    }).addTo(m);
   }, []);
 
   /** Гар утсанд сонголт хийхэд самбар хагас нээгдэх тул газрын зургийн доод хэсэг халхлагдана. */
@@ -221,34 +188,14 @@ export default function OsmMap({ records, initialRiskId, initialPoint, initialQu
     syncUrl({ lat: p.lat, lng: p.lng });
     if (compact) sheet.setDetent("half");
     if (!m) return;
-    highlightRef.current?.remove();
-    highlightRef.current = null;
     placePin(m, p.lat, p.lng);
     if (how === "click") ensureVisible(m, [p.lat, p.lng], occlusionAfterSelect());
     else flyToVisible(m, [p.lat, p.lng], zoom ?? Math.max(m.getZoom(), 15), occlusionAfterSelect());
   }
 
-  function selectRisk(r: RiskRecord, how: "click" | "fly" = "fly") {
-    const m = mapRef.current;
-    // Хэрэв энэ төрлийн давхарга унтраасан бол автоматаар асаана.
-    setLayers((prev) => (prev[r.category] ? prev : { ...prev, [r.category]: true }));
-    setSelection({ kind: "risk", record: r });
-    search.setOpen(false);
-    syncUrl({ risk: r.id });
-    if (compact) sheet.setDetent("half");
-    if (!m) return;
-    pinRef.current?.remove();
-    pinRef.current = null;
-    showHighlight(m, r);
-    if (how === "click") ensureVisible(m, [r.lat, r.lng], occlusionAfterSelect());
-    else flyToVisible(m, [r.lat, r.lng], Math.max(m.getZoom(), 13), occlusionAfterSelect());
-  }
-
   function clearSelection() {
     setSelection(null);
     syncUrl(null);
-    highlightRef.current?.remove();
-    highlightRef.current = null;
     pinRef.current?.remove();
     pinRef.current = null;
     if (compact) sheet.setDetent("peek");
@@ -257,11 +204,6 @@ export default function OsmMap({ records, initialRiskId, initialPoint, initialQu
   async function handlePick(item: SearchItem) {
     search.setOpen(false);
     searchInputRef.current?.blur();
-    if (item.type === "risk") {
-      search.setText(item.record.title);
-      selectRisk(item.record);
-      return;
-    }
     if (item.type === "w3w") {
       search.setText(`///${item.words}`);
       flash("what3words хаягийг хайж байна…");
@@ -308,7 +250,6 @@ export default function OsmMap({ records, initialRiskId, initialPoint, initialQu
   // Leaflet-ийн listener-үүд үргэлж хамгийн сүүлийн handler-ийг дуудна.
   const handlers = useRef<MapHandlers>({
     mapClick: () => {},
-    riskClick: () => {},
     centerClick: () => {},
     userDotClick: () => {},
     clear: () => {},
@@ -322,7 +263,6 @@ export default function OsmMap({ records, initialRiskId, initialPoint, initialQu
         }
         selectPoint({ lat, lng }, "click");
       },
-      riskClick: (r) => selectRisk(r, "click"),
       centerClick: (c) =>
         selectPoint(
           { lat: c.lat, lng: c.lng, title: c.name, subtitle: c.province },
@@ -369,7 +309,6 @@ export default function OsmMap({ records, initialRiskId, initialPoint, initialQu
       setMap(null);
       userDotRef.current = null;
       accuracyRef.current = null;
-      highlightRef.current = null;
       pinRef.current = null;
     };
   }, []);
@@ -380,31 +319,6 @@ export default function OsmMap({ records, initialRiskId, initialPoint, initialQu
     applyBasemapRef.current?.(basemap);
     writeBasemap(basemap);
   }, [map, basemap]);
-
-  // --- Эрсдлийн marker-ууд (records өөрчлөгдөх бүрт дахин үүснэ) ---
-  useEffect(() => {
-    if (!map) return;
-    const riskGroups = new Map<RiskCategory, L.LayerGroup>();
-    for (const c of RISK_CATEGORIES) riskGroups.set(c, L.layerGroup());
-    for (const r of records) {
-      const marker = L.marker([r.lat, r.lng], { icon: riskIcon(r), title: r.title, alt: r.title, riseOnHover: true }).on(
-        "click",
-        () => handlers.current.riskClick(r),
-      );
-      riskGroups.get(r.category)?.addLayer(marker);
-    }
-    riskGroupsRef.current = riskGroups;
-    return () => {
-      for (const g of riskGroups.values()) g.remove();
-      riskGroupsRef.current = new Map();
-    };
-  }, [map, records]);
-
-  // --- Давхаргын харагдац ---
-  useEffect(() => {
-    if (!map) return;
-    for (const [c, group] of riskGroupsRef.current) setLayerVisible(map, group, layers[c]);
-  }, [map, records, layers]);
 
   // --- Аймгийн төвүүд (pin) ба нийслэлийн дүүргүүд (нутаг) ---
   useEffect(() => {
@@ -424,19 +338,16 @@ export default function OsmMap({ records, initialRiskId, initialPoint, initialQu
     admin.setDistrictsVisible(adminLayers.districts);
   }, [map, adminLayers]);
 
-  // --- URL-аас ирсэн анхны сонголт (?risk= эсвэл ?lat=&lng=) ---
+  // --- URL-аас ирсэн анхны цэг (?lat=&lng=[&z=]) ---
   useEffect(() => {
-    if (!map) return;
+    if (!map || !startPoint) return;
     const { compact: isCompact, halfHeight } = latest.current;
     // Самбарын хэмжээ хараахан хэмжигдээгүй байж болох тул дэлгэцийн хагасаар тооцно.
     const occluded = isCompact ? halfHeight || map.getSize().y * 0.5 : 0;
-    const target = initialRecord ?? startPoint;
-    if (!target) return;
-    map.setView([target.lat, target.lng], initialRecord ? 13 : 15, { animate: false });
+    map.setView([startPoint.lat, startPoint.lng], initialZoom ?? (startCenter ? 12 : 15), { animate: false });
     if (occluded) map.panBy([0, occluded / 2], { animate: false });
-    if (initialRecord) showHighlight(map, initialRecord);
-    else placePin(map, target.lat, target.lng);
-  }, [map, initialRecord, startPoint, showHighlight, placePin]);
+    placePin(map, startPoint.lat, startPoint.lng);
+  }, [map, startPoint, startCenter, initialZoom, placePin]);
 
   // --- Гарын товчлол: "/" эсвэл Ctrl/⌘+K → хайлт, Esc → сонголт арилгах ---
   useEffect(() => {
@@ -586,7 +497,7 @@ export default function OsmMap({ records, initialRiskId, initialPoint, initialQu
       style={{ "--sheet-occlusion": `${compact ? sheet.occlusion : 0}px` } as CSSProperties}
     >
       <div ref={stageRef} className="osm-stage">
-        <div ref={containerRef} className="osm-map" role="region" aria-label="Монгол Улсын эрсдлийн газрын зураг" />
+        <div ref={containerRef} className="osm-map" role="region" aria-label="Монгол Улсын газрын зураг" />
 
         <div className="osm-controls" role="toolbar" aria-label="Газрын зургийн удирдлага" aria-orientation="vertical">
           <div className="osm-control-group">
@@ -649,11 +560,6 @@ export default function OsmMap({ records, initialRiskId, initialPoint, initialQu
         origin={userPos}
         selection={selection}
         onClearSelection={clearSelection}
-        onSelectRisk={(r) => selectRisk(r)}
-        records={records}
-        layers={layers}
-        categoryCounts={categoryCounts}
-        onToggleLayer={(c, v) => setLayers((prev) => ({ ...prev, [c]: v }))}
         adminLayers={adminLayers}
         onToggleAdminLayer={(key, v) => setAdminLayers((prev) => ({ ...prev, [key]: v }))}
       />

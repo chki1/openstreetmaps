@@ -3,8 +3,6 @@
 import type { MouseEvent } from "react";
 import type { LatLng } from "../../lib/geo/mongolia";
 import { formatDistance, haversineKm } from "../../lib/geo/util";
-import { LEVEL_COLORS } from "../../lib/risk/labels";
-import { CategoryGlyph } from "../risk/CategoryGlyph";
 import { IconCity, IconClock, IconPin, IconRoad } from "../ui/icons";
 import { itemPoint, type MapSearch, type SearchItem } from "./useMapSearch";
 
@@ -29,13 +27,6 @@ function Highlight({ text, query }: { text: string; query: string }) {
 
 function ItemIcon({ item }: { item: SearchItem }) {
   const base = "grid h-9 w-9 shrink-0 place-items-center rounded-full";
-  if (item.type === "risk") {
-    return (
-      <span className={`${base} bg-sunken ring-1 ring-line`}>
-        <CategoryGlyph category={item.record.category} size={15} color={LEVEL_COLORS[item.record.level]} />
-      </span>
-    );
-  }
   if (item.type === "w3w") {
     return (
       <span className={`${base} bg-[#e11f26] text-[13px] font-bold tracking-[-0.08em] text-white`} aria-hidden="true">
@@ -72,7 +63,6 @@ function ItemIcon({ item }: { item: SearchItem }) {
 }
 
 function itemTexts(item: SearchItem): { title: string; detail: string } {
-  if (item.type === "risk") return { title: item.record.title, detail: `${item.record.id}, ${item.record.province}` };
   if (item.type === "w3w") return { title: `///${item.words}`, detail: item.nearestPlace ?? "what3words хаяг" };
   return { title: item.name, detail: item.detail };
 }

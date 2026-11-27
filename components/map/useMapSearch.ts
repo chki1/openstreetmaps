@@ -6,12 +6,11 @@ import { AIMAG_CENTERS, matchesAimag, type AimagCenter } from "../../lib/geo/pla
 import { suggestPlaces, w3wSuggest, type PlaceHit, type PlaceKind, type W3WSuggestion } from "../../lib/geo/services";
 import { haversineKm } from "../../lib/geo/util";
 import { looksLikeW3W, parseW3W, w3wSuggestInput } from "../../lib/geo/w3w";
-import type { RiskRecord } from "../../lib/risk/types";
 import { addRecent, readRecent, writeRecent, type RecentPlace } from "./recent";
 
 // Газрын зургийн хайлт: бичих зуур санал болгоно.
 //  - хоосон үед: сүүлд хайсан газрууд + аймгийн төвүүд;
-//  - бичихэд: what3words, аймгийн төв, эрсдлийн бүртгэл, OSM-ийн газар/хаяг (Photon).
+//  - бичихэд: what3words, аймгийн төв, OSM-ийн газар/хаяг (Photon).
 
 export type PlaceLikeItem = {
   type: "recent" | "aimag" | "place";
@@ -25,7 +24,6 @@ export type PlaceLikeItem = {
 
 export type SearchItem =
   | PlaceLikeItem
-  | { type: "risk"; key: string; record: RiskRecord }
   | { type: "w3w"; key: string; words: string; nearestPlace: string | null };
 
 export type SearchGroup = {
@@ -47,17 +45,14 @@ function aimagItem(a: AimagCenter): PlaceLikeItem {
 }
 
 export function itemPoint(item: SearchItem): LatLng | null {
-  if (item.type === "risk") return { lat: item.record.lat, lng: item.record.lng };
   if (item.type === "w3w") return null;
   return { lat: item.lat, lng: item.lng };
 }
 
 export function useMapSearch({
-  records,
   getFocus,
   initialQuery = "",
 }: {
-  records: RiskRecord[];
   /** Хайлтыг ойртуулах цэг (жишээ нь газрын зургийн төв). Тогтвортой функц байх ёстой. */
   getFocus: () => LatLng | null;
   initialQuery?: string;
@@ -157,11 +152,6 @@ export function useMapSearch({
     const aimags = AIMAG_CENTERS.filter((a) => matchesAimag(a, qLower)).slice(0, 4);
     if (aimags.length > 0) out.push({ id: "aimag", title: "Аймгийн төвүүд", items: aimags.map(aimagItem) });
 
-    const risks = records.filter((r) => `${r.id} ${r.title}`.toLowerCase().includes(qLower)).slice(0, 5);
-    if (risks.length > 0) {
-      out.push({ id: "risk", title: "Эрсдлийн бүртгэл", items: risks.map((r) => ({ type: "risk", key: `risk-${r.id}`, record: r })) });
-    }
-
     if (placeQuery) {
       const current = places && places.q === q ? places : null;
       if (!current) {
@@ -173,7 +163,7 @@ export function useMapSearch({
         const items = current.items
           .filter((hit) => !aimags.some((a) => haversineKm(a, hit) < 2 && hit.kind === "settlement"))
           .map<SearchItem>((hit) => ({ type: "place", key: `place-${hit.id}`, name: hit.name, detail: hit.detail, lat: hit.lat, lng: hit.lng, kind: hit.kind }));
-        const nothingElse = aimags.length === 0 && risks.length === 0;
+        const nothingElse = aimags.length === 0;
         out.push({
           id: "place",
           title: "Газар, хаяг",
@@ -185,7 +175,7 @@ export function useMapSearch({
       out.push({ id: "hint", title: "Хайлт", items: [], note: { tone: "muted", text: "Дор хаяж 2 тэмдэгт бичнэ үү." } });
     }
     return out;
-  }, [q, qLower, recent, records, places, w3w, w3wInput, w3wTyping, placeQuery]);
+  }, [q, qLower, recent, places, w3w, w3wInput, w3wTyping, placeQuery]);
 
   const flat = useMemo(() => groups.flatMap((g) => g.items), [groups]);
   const activeIndex = active >= 0 && active < flat.length ? active : -1;

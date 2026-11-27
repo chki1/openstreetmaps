@@ -1,18 +1,14 @@
 "use client";
 
 import type { RefObject } from "react";
+import { formatCount } from "../../lib/format";
 import type { LatLng } from "../../lib/geo/mongolia";
 import { AIMAG_CENTERS } from "../../lib/geo/places";
 import { UB_DISTRICTS } from "../../lib/geo/ub-districts";
-import { formatCount } from "../../lib/risk/format";
-import { CATEGORY_LABELS, LEVEL_COLORS, LEVEL_LABELS } from "../../lib/risk/labels";
-import { RISK_CATEGORIES, RISK_LEVELS, type RiskCategory, type RiskRecord } from "../../lib/risk/types";
-import { CategoryGlyph } from "../risk/CategoryGlyph";
 import { IconClose, IconMap, IconPin, IconSearch } from "../ui/icons";
 import PlaceCard from "./PlaceCard";
-import RiskCard from "./RiskCard";
 import SearchResults from "./SearchResults";
-import type { AdminLayerState, LayerState, MapSelection } from "./types";
+import type { AdminLayerState, MapSelection } from "./types";
 import type { MapSearch, SearchItem } from "./useMapSearch";
 import type { SheetApi } from "./useSheet";
 
@@ -29,11 +25,6 @@ export type MapSidePanelProps = {
   origin: LatLng | null;
   selection: MapSelection | null;
   onClearSelection: () => void;
-  onSelectRisk: (r: RiskRecord) => void;
-  records: RiskRecord[];
-  layers: LayerState;
-  categoryCounts: Record<RiskCategory, number>;
-  onToggleLayer: (category: RiskCategory, value: boolean) => void;
   adminLayers: AdminLayerState;
   onToggleAdminLayer: (key: keyof AdminLayerState, value: boolean) => void;
 };
@@ -51,11 +42,6 @@ export default function MapSidePanel({
   origin,
   selection,
   onClearSelection,
-  onSelectRisk,
-  records,
-  layers,
-  categoryCounts,
-  onToggleLayer,
   adminLayers,
   onToggleAdminLayer,
 }: MapSidePanelProps) {
@@ -86,8 +72,7 @@ export default function MapSidePanel({
 
       <div ref={headRef} className="osm-panel__head">
         <div className="osm-panel__titlebar" {...(compact ? sheet.dragHandlers : {})}>
-          <p className="osm-panel__title">Эрсдэлийн зураг</p>
-          <p className="osm-panel__count">{formatCount(records.length)} бүртгэл</p>
+          <p className="osm-panel__title">Газрын зураг</p>
         </div>
 
         <div className="osm-search-row">
@@ -102,7 +87,7 @@ export default function MapSidePanel({
               aria-controls={search.listboxId}
               aria-autocomplete="list"
               aria-activedescendant={searching && search.activeIndex >= 0 ? search.optionId(search.activeIndex) : undefined}
-              aria-label="Газар, хаяг, what3words эсвэл бүртгэлээр хайх"
+              aria-label="Газар, хаяг эсвэл what3words хаягаар хайх"
               placeholder="Газар, хаяг, ///3.үгт.хаяг"
               value={search.query}
               onChange={(e) => search.setQuery(e.target.value)}
@@ -148,17 +133,8 @@ export default function MapSidePanel({
           <SearchResults search={search} onPick={onPick} origin={origin} />
         ) : (
           <>
-            {selection?.kind === "point" && (
-              <PlaceCard
-                key={`${selection.lat},${selection.lng}`}
-                point={selection}
-                records={records}
-                onClose={onClearSelection}
-                onSelectRisk={onSelectRisk}
-              />
-            )}
-            {selection?.kind === "risk" && (
-              <RiskCard key={selection.record.id} record={selection.record} onClose={onClearSelection} />
+            {selection && (
+              <PlaceCard key={`${selection.lat},${selection.lng}`} point={selection} onClose={onClearSelection} />
             )}
             {!selection && (
               <div className="osm-hint">
@@ -166,7 +142,7 @@ export default function MapSidePanel({
                   <IconPin size={18} />
                 </span>
                 <p>
-                  Газрын зураг дээр дурын цэгт дарж хаяг, what3words, өндөршил, цаг агаарыг харна.
+                  Аймгийн төвийн pin дээр дарж мэдээллийг нь харна. Дурын цэгт дарвал хаяг, өндөршил, цаг агаар гарна.
                   {!compact && (
                     <>
                       {" "}
@@ -176,14 +152,7 @@ export default function MapSidePanel({
                 </p>
               </div>
             )}
-            <LayersSection
-              layers={layers}
-              categoryCounts={categoryCounts}
-              onToggleLayer={onToggleLayer}
-              records={records}
-              adminLayers={adminLayers}
-              onToggleAdminLayer={onToggleAdminLayer}
-            />
+            <LayersSection adminLayers={adminLayers} onToggleAdminLayer={onToggleAdminLayer} />
           </>
         )}
       </div>
@@ -196,17 +165,7 @@ const ADMIN_LAYERS: { key: keyof AdminLayerState; label: string; count: number; 
   { key: "districts", label: "Нийслэлийн дүүргүүд", count: UB_DISTRICTS.length, icon: IconMap },
 ];
 
-function LayersSection({
-  layers,
-  categoryCounts,
-  onToggleLayer,
-  records,
-  adminLayers,
-  onToggleAdminLayer,
-}: Pick<
-  MapSidePanelProps,
-  "layers" | "categoryCounts" | "onToggleLayer" | "records" | "adminLayers" | "onToggleAdminLayer"
->) {
+function LayersSection({ adminLayers, onToggleAdminLayer }: Pick<MapSidePanelProps, "adminLayers" | "onToggleAdminLayer">) {
   return (
     <section className="osm-section" aria-labelledby="osm-layers-heading">
       <div className="osm-section__head">
@@ -214,7 +173,7 @@ function LayersSection({
           Давхарга
         </h2>
       </div>
-      <ul className="osm-layers osm-layers--admin" aria-label="Засаг захиргаа">
+      <ul className="osm-layers" aria-label="Газрын зургийн давхарга">
         {ADMIN_LAYERS.map(({ key, label, count, icon: Icon }) => (
           <li key={key}>
             <label className="osm-layer">
@@ -231,38 +190,6 @@ function LayersSection({
                 onChange={(e) => onToggleAdminLayer(key, e.target.checked)}
               />
             </label>
-          </li>
-        ))}
-      </ul>
-      {records.length === 0 && (
-        <p className="osm-note">Эрсдлийн бүртгэл холбогдоогүй тул эдгээр давхарга одоогоор хоосон байна.</p>
-      )}
-      <ul className="osm-layers">
-        {RISK_CATEGORIES.map((c) => (
-          <li key={c}>
-            <label className="osm-layer">
-              <span className="osm-layer__glyph">
-                <CategoryGlyph category={c} size={15} />
-              </span>
-              <span className="osm-layer__name">{CATEGORY_LABELS[c]}</span>
-              <span className="osm-layer__count">{formatCount(categoryCounts[c])}</span>
-              <input
-                type="checkbox"
-                role="switch"
-                className="osm-switch"
-                checked={layers[c]}
-                onChange={(e) => onToggleLayer(c, e.target.checked)}
-              />
-            </label>
-          </li>
-        ))}
-      </ul>
-      <p className="osm-note osm-note--legend">Дүрс нь эрсдлийн төрлийг, өнгө нь түвшинг заана.</p>
-      <ul className="osm-levels" aria-label="Эрсдлийн түвшин">
-        {RISK_LEVELS.map((l) => (
-          <li key={l} className="osm-level">
-            <span className="osm-level__dot" style={{ background: LEVEL_COLORS[l] }} aria-hidden="true" />
-            {LEVEL_LABELS[l]}
           </li>
         ))}
       </ul>
