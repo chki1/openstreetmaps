@@ -261,70 +261,9 @@
   border-radius: 999px;
 }
 
-/* --- Аймгийн төв ба нийслэлийн pin (сонгосон цэгийн pin-ээс жижиг, урвуу өнгөтэй) --- */
+/* --- Газрын зураг дээрх tooltip (жишээ цэгийн бөөгнөрөл, цэг) --- */
 
-.leaflet-container .osm-center {
-  background: none;
-  border: none;
-}
-
-.osm-center__head {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 18px;
-  height: 18px;
-  background: var(--surface);
-  border: 2.5px solid var(--accent);
-  border-radius: 50%;
-  box-shadow: 0 3px 8px -2px rgb(0 0 0 / 0.5);
-  transition: transform 150ms;
-}
-
-.osm-center__stem {
-  position: absolute;
-  top: 17px;
-  left: 8px;
-  width: 2px;
-  height: 8px;
-  background: var(--accent);
-  border-radius: 2px;
-}
-
-/* Нийслэл: том, дотор нь дүүргэсэн цэгтэй. */
-.osm-center--capital .osm-center__head {
-  width: 22px;
-  height: 22px;
-}
-
-.osm-center--capital .osm-center__head::after {
-  content: "";
-  position: absolute;
-  inset: 3.5px;
-  background: var(--accent);
-  border-radius: 50%;
-}
-
-.osm-center--capital .osm-center__stem {
-  top: 21px;
-  left: 10px;
-}
-
-.leaflet-container .osm-center:hover .osm-center__head,
-.leaflet-container .osm-center:focus-visible .osm-center__head {
-  transform: scale(1.15);
-}
-
-.leaflet-container .osm-center:focus-visible {
-  outline: none;
-}
-
-.leaflet-container .osm-center:focus-visible .osm-center__head {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.leaflet-container .osm-center-tip {
+.leaflet-container .osm-tip {
   display: grid;
   gap: 1px;
   padding: 6px 10px;
@@ -337,12 +276,12 @@
   box-shadow: 0 10px 24px -12px rgb(0 0 0 / 0.5);
 }
 
-.leaflet-container .osm-center-tip span {
+.leaflet-container .osm-tip span {
   font-size: 12px;
   color: var(--muted);
 }
 
-.leaflet-container .osm-center-tip.leaflet-tooltip-top::before {
+.leaflet-container .osm-tip.leaflet-tooltip-top::before {
   border-top-color: var(--surface);
 }
 
@@ -393,4 +332,103 @@
   text-shadow:
     0 0 3px #000000,
     0 0 6px #000000;
+}
+
+/*
+ * --- Жишээ (зохиомол) цэгүүд: газар бүрийн тоотой бөөгнөрөл ба тус тусын цэг ---
+ * Шатны өнгө (--rank-fill, --rank-ink) нь lib/geo/point-ranks.ts-ийн RANK_STEPS-ээс marker-ын html-д
+ * inline орж ирнэ, тиймээс тайлбарын хүснэгттэй зөрөхгүй. Өнгө нь гэрэл, харанхуй горимд ижил.
+ * Leaflet байрлалаа marker-ын transform-оор тогтоодог тул томруулах хөдөлгөөн зөвхөн дотор талын span-д.
+ */
+
+.leaflet-container .osm-rank,
+.leaflet-container .osm-fpoint {
+  --rank-ring: var(--surface);
+  background: none;
+  border: none;
+}
+
+/* Хиймэл дагуулын зураг дээр хүрээ үргэлж цагаан. */
+.leaflet-container[data-basemap="satellite"] .osm-rank,
+.leaflet-container[data-basemap="satellite"] .osm-fpoint {
+  --rank-ring: #ffffff;
+}
+
+/* Шат ихсэх тусам тоо томорно (диаметр нь pointsLayer.ts-ийн BUBBLE_SIZES). */
+.leaflet-container .osm-rank--0 {
+  font-size: 12px;
+}
+
+.leaflet-container .osm-rank--1 {
+  font-size: 12.5px;
+}
+
+.leaflet-container .osm-rank--2 {
+  font-size: 13px;
+}
+
+.leaflet-container .osm-rank--3 {
+  font-size: 13.5px;
+}
+
+.leaflet-container .osm-rank--4 {
+  font-size: 14px;
+}
+
+.leaflet-container .osm-rank--5 {
+  font-size: 15px;
+}
+
+/* Дүүргэлт + хүрээ (2 px) + нарийн шугам (1 px) нь marker-ын хэмжээнд багтана; гэрэлтэлт гадагш гарна. */
+.osm-rank__disc {
+  position: absolute;
+  inset: 3px;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--rank-ink);
+  background: var(--rank-fill);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px var(--rank-ring),
+    0 0 0 3px color-mix(in srgb, var(--ink) 35%, transparent),
+    0 0 0 7px color-mix(in srgb, var(--rank-fill) 30%, transparent),
+    0 4px 10px -2px rgb(0 0 0 / 0.45);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .osm-rank__disc {
+    transition: transform 150ms;
+  }
+
+  .leaflet-container .osm-rank:hover .osm-rank__disc,
+  .leaflet-container .osm-rank:focus-visible .osm-rank__disc {
+    transform: scale(1.08);
+  }
+}
+
+.leaflet-container .osm-rank:focus-visible {
+  outline: none;
+}
+
+.leaflet-container .osm-rank:focus-visible .osm-rank__disc {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* Цэг: 28 px ил тод дарах талбайн голд 12 px цэг. */
+.osm-fpoint__dot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  background: var(--rank-fill);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px var(--rank-ring),
+    0 0 0 3px color-mix(in srgb, var(--ink) 35%, transparent);
 }

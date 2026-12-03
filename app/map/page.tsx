@@ -5,7 +5,7 @@ import MapLoader from "../../components/map/MapLoader";
 export const metadata: Metadata = {
   title: "Газрын зураг",
   description:
-    "Монгол Улсын газрын зураг: аймгийн төвүүд, нийслэлийн дүүргүүд, хаяг ба what3words хайлт, дурын цэгийн өндөршил, цаг агаар.",
+    "Монгол Улсын газрын зураг: нийслэлийн дүүргүүд, хаяг ба what3words хайлт, дурын цэгийн өндөршил, цаг агаар.",
 };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;

@@ -1,12 +1,8 @@
 import Link from "next/link";
-import PlaceGuide, { type DistrictLink } from "../components/home/PlaceGuide";
 import { IconMap, IconSearch } from "../components/ui/icons";
 import { UB_DISTRICTS } from "../lib/geo/ub-districts";
 
 export const metadata = { title: "Нүүр хуудас" };
-
-// Дүүргийн хилийн өгөгдөл том тул зөвхөн нэр, нэрийн цэгийг нь client руу дамжуулна.
-const DISTRICTS: DistrictLink[] = UB_DISTRICTS.map((d) => ({ id: d.id, name: d.name, lat: d.label.lat, lng: d.label.lng }));
 
 const HERO_FACTS = [
   ["21", "аймаг"],
@@ -14,14 +10,47 @@ const HERO_FACTS = [
   ["9", "дүүрэг"],
 ] as const;
 
+/** Дүүргийн нэрийн цэгт ийм томруулалтаар газрын зургийг нээнэ (дүүрэг бүтнээрээ харагдана). */
+const DISTRICT_ZOOM = 11;
+
+function mapHref(lat: number, lng: number, zoom: number): string {
+  const params = new URLSearchParams({ lat: lat.toFixed(6), lng: lng.toFixed(6), z: String(zoom) });
+  return `/map?${params.toString()}`;
+}
+
 export default function HomePage() {
   return (
     <main className="flex flex-col">
       <Hero />
       <div className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
-        <PlaceGuide districts={DISTRICTS} />
+        <Districts />
       </div>
     </main>
+  );
+}
+
+function Districts() {
+  return (
+    <section aria-labelledby="districts-heading" className="flex max-w-3xl flex-col gap-4">
+      <div>
+        <h2 id="districts-heading" className="text-[22px] font-semibold tracking-tight text-ink">
+          Нийслэлийн дүүргүүд
+        </h2>
+        <p className="mt-1 text-[15px] text-muted">Дүүргийн нэр дээр дарж газрын зураг дээрээс харна.</p>
+      </div>
+      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {UB_DISTRICTS.map((d) => (
+          <li key={d.id}>
+            <Link
+              href={mapHref(d.label.lat, d.label.lng, DISTRICT_ZOOM)}
+              className="flex h-11 items-center rounded-xl bg-sunken px-3 text-[15px] text-ink ring-1 ring-line transition-colors hover:bg-line/50"
+            >
+              {d.name}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -35,8 +64,8 @@ function Hero() {
             Монгол орны аймаг, хотуудын мэдээлэл
           </h1>
           <p className="mt-5 max-w-[52ch] text-[17px] leading-relaxed text-white/75">
-            Аймгийн төв бүр болон нийслэл Улаанбаатарын байршил, далайн түвшнээс дээш өндөр, нийслэлээс авто замын
-            зай, товч түүхийг нэг дороос харна.
+            Газрын зураг дээр дурын цэгт дарж хаяг, далайн түвшнээс дээш өндөр, одоогийн цаг агаарыг нь харна. Газар,
+            хаяг эсвэл what3words хаягаар хайж болно.
           </p>
 
           {/* GET форм: JavaScript-гүй ч ажиллана. Газрын зураг хайлтын саналтайгаар нээгдэнэ. */}

@@ -1,11 +1,13 @@
 "use client";
 
 import type { RefObject } from "react";
+import type { CSSProperties } from "react";
 import { formatCount } from "../../lib/format";
+import { FICTIONAL_POINTS } from "../../lib/geo/fictional-points";
 import type { LatLng } from "../../lib/geo/mongolia";
-import { AIMAG_CENTERS } from "../../lib/geo/places";
+import { RANK_STEPS } from "../../lib/geo/point-ranks";
 import { UB_DISTRICTS } from "../../lib/geo/ub-districts";
-import { IconClose, IconMap, IconPin, IconSearch } from "../ui/icons";
+import { IconClose, IconMap, IconPin, IconScatter, IconSearch } from "../ui/icons";
 import PlaceCard from "./PlaceCard";
 import SearchResults from "./SearchResults";
 import type { AdminLayerState, MapSelection } from "./types";
@@ -142,7 +144,8 @@ export default function MapSidePanel({
                   <IconPin size={18} />
                 </span>
                 <p>
-                  Аймгийн төвийн pin дээр дарж мэдээллийг нь харна. Дурын цэгт дарвал хаяг, өндөршил, цаг агаар гарна.
+                  Дурын цэгт дарвал хаяг, өндөршил, цаг агаар гарна.
+                  {adminLayers.points && " Өнгөт тойрог дээр дарвал тухайн газар руу ойртоно."}
                   {!compact && (
                     <>
                       {" "}
@@ -161,9 +164,29 @@ export default function MapSidePanel({
 }
 
 const ADMIN_LAYERS: { key: keyof AdminLayerState; label: string; count: number; icon: typeof IconPin }[] = [
-  { key: "centers", label: "Аймгийн төвүүд, нийслэл", count: AIMAG_CENTERS.length, icon: IconPin },
   { key: "districts", label: "Нийслэлийн дүүргүүд", count: UB_DISTRICTS.length, icon: IconMap },
+  { key: "points", label: "Жишээ цэгүүд", count: FICTIONAL_POINTS.length, icon: IconScatter },
 ];
+
+/** Жишээ цэгийн өнгөний тайлбар: 6 шат шараас нил ягаан хүртэл (lib/geo/point-ranks.ts). */
+function PointsLegend() {
+  return (
+    <div className="osm-legend">
+      <p id="osm-legend-heading" className="osm-legend__title">
+        Цэгийн тоо
+      </p>
+      <ol className="osm-legend__scale" aria-labelledby="osm-legend-heading">
+        {RANK_STEPS.map((step) => (
+          <li key={step.label} className="osm-legend__step">
+            <span className="osm-legend__swatch" style={{ "--swatch": step.color } as CSSProperties} aria-hidden="true" />
+            <span className="osm-legend__label">{step.label}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="osm-legend__note">Тойргийн өнгө нь аймаг, дүүргийн нийт цэгийн тоог заана. Өгөгдөл зохиомол.</p>
+    </div>
+  );
+}
 
 function LayersSection({ adminLayers, onToggleAdminLayer }: Pick<MapSidePanelProps, "adminLayers" | "onToggleAdminLayer">) {
   return (
@@ -190,6 +213,7 @@ function LayersSection({ adminLayers, onToggleAdminLayer }: Pick<MapSidePanelPro
                 onChange={(e) => onToggleAdminLayer(key, e.target.checked)}
               />
             </label>
+            {key === "points" && adminLayers.points && <PointsLegend />}
           </li>
         ))}
       </ul>

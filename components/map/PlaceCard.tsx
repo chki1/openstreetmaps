@@ -1,24 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, type ReactNode } from "react";
-import { CENTER_HISTORY } from "../../lib/geo/center-history";
-import { findCenterAt, ROAD_KM_FROM_UB } from "../../lib/geo/places";
+import { useState, type ReactNode } from "react";
 import { weatherLabel } from "../../lib/geo/services";
 import { formatCount } from "../../lib/format";
-import { formatDistance, formatDms, formatLatLng } from "../../lib/geo/util";
+import { formatDms, formatLatLng } from "../../lib/geo/util";
 import { CopyButton } from "../ui/CopyButton";
-import {
-  IconClock,
-  IconClose,
-  IconCloud,
-  IconDirections,
-  IconExternal,
-  IconGlobe,
-  IconMountain,
-  IconRoad,
-  IconShare,
-} from "../ui/icons";
+import { IconClose, IconCloud, IconDirections, IconExternal, IconGlobe, IconMountain, IconShare } from "../ui/icons";
 import { usePlaceDetails, type Loadable } from "./usePlaceDetails";
 
 export type PointSelection = {
@@ -110,12 +98,6 @@ export default function PlaceCard({ point, onClose }: { point: PointSelection; o
   const admin = info ? [info.subdistrict, info.district, info.province].filter(Boolean).join(", ") : "";
   const subtitle = point.subtitle || admin;
 
-  // Аймгийн төв (pin) бол товч түүхийг "Дэлгэрэнгүй" товчоор харуулна.
-  const center = useMemo(() => findCenterAt(lat, lng), [lat, lng]);
-  const history = center ? CENTER_HISTORY[center.id] : undefined;
-  const [historyOpen, setHistoryOpen] = useState(false);
-  // Нийслэлээс авто замын зай: зөвхөн аймгийн төвүүдэд (нийслэлд өөрт нь байхгүй).
-  const roadKm = center ? ROAD_KM_FROM_UB[center.id] : undefined;
   const elevation = details.conditions.status === "ok" ? details.conditions.data.elevationM : null;
   const belowSeaLevel = elevation !== null && elevation < 0;
 
@@ -206,13 +188,6 @@ export default function PlaceCard({ point, onClose }: { point: PointSelection; o
           <span className="block text-[12px] text-muted tabular-nums">{formatDms(lat, lng)}</span>
         </Row>
 
-        {roadKm !== undefined && (
-          <Row icon={<IconRoad size={17} />} label="Улаанбаатараас">
-            <span className="tabular-nums">{formatDistance(roadKm)}</span>
-            <span className="block text-[12px] text-muted">OpenStreetMap-ийн замын сүлжээгээр тооцсон</span>
-          </Row>
-        )}
-
         <Row icon={<IconMountain size={17} />} label={belowSeaLevel ? "Далайн түвшнээс доош" : "Далайн түвшнээс дээш өндөр"}>
           {statusText(
             details.conditions,
@@ -247,38 +222,6 @@ export default function PlaceCard({ point, onClose }: { point: PointSelection; o
           )}
         </Row>
       </div>
-
-      {history && (
-        <div className="rounded-2xl bg-sunken/70 px-3.5 py-3 ring-1 ring-line">
-          <div className="flex items-center gap-3">
-            <span className="shrink-0 text-muted" aria-hidden="true">
-              <IconClock size={17} />
-            </span>
-            <p className="min-w-0 flex-1 text-[15px] font-medium text-ink">Товч түүх</p>
-            <button
-              type="button"
-              onClick={() => setHistoryOpen((v) => !v)}
-              aria-expanded={historyOpen}
-              aria-controls="place-history"
-              className="shrink-0 rounded-full bg-surface px-3 py-1.5 text-[13px] font-medium text-accent ring-1 ring-line hover:bg-line/50"
-            >
-              {historyOpen ? "Хураах" : "Дэлгэрэнгүй"}
-            </button>
-          </div>
-          <div id="place-history" hidden={!historyOpen} className="mt-2.5 pl-7.25">
-            <p className="text-[14px] leading-relaxed text-ink/90">{history.text}</p>
-            <a
-              href={history.source.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-2 inline-flex items-center gap-1 text-[12px] font-medium text-muted hover:text-accent hover:underline"
-            >
-              Эх сурвалж: {history.source.label}
-              <IconExternal size={12} />
-            </a>
-          </div>
-        </div>
-      )}
 
       {info?.label && (
         <div className="px-1">

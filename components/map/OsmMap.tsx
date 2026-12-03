@@ -12,7 +12,6 @@ import {
 } from "react";
 import * as L from "leaflet";
 import { isInMongolia, type LatLng } from "../../lib/geo/mongolia";
-import { findCenterAt } from "../../lib/geo/places";
 import { w3wToPoint } from "../../lib/geo/services";
 import { IconClose, IconExitFullscreen, IconFitBounds, IconFullscreen, IconLocate, IconNavigate } from "../ui/icons";
 import BasemapPicker from "./BasemapPicker";
@@ -29,8 +28,9 @@ import {
   writeBasemap,
   type BasemapId,
 } from "./mapSetup";
-import type { AimagCenter } from "../../lib/geo/places";
+import type { FictionalPlace, FictionalPoint } from "../../lib/geo/fictional-points";
 import { addAdminLayers, type AdminLayers } from "./adminLayers";
+import { addPointsLayer, type FocusTarget, type PointsLayer } from "./pointsLayer";
 import type { AdminLayerState, MapSelection } from "./types";
 import { useMapSearch, type SearchItem } from "./useMapSearch";
 import { useSheet, type Detent } from "./useSheet";
@@ -49,7 +49,7 @@ const GEO_ERRORS: Record<number, string> = {
 type Props = {
   /** URL-аас ирсэн цэг (жишээ: /map?lat=47.9&lng=106.9) — хуваалцсан холбоос. */
   initialPoint: LatLng | null;
-  /** URL-аас ирсэн томруулалт (/map?...&z=12). Байхгүй бол аймгийн төвд 12, бусад цэгт 15. */
+  /** URL-аас ирсэн томруулалт (/map?...&z=12). Байхгүй бол 15. */
   initialZoom: number | null;
   /** Нүүр хуудасны хайлтаас ирсэн текст (/map?q=...). */
   initialQuery: string;
@@ -59,7 +59,8 @@ type Notice = { text: string; tone: "info" | "error" };
 
 type MapHandlers = {
   mapClick: (lat: number, lng: number) => void;
-  centerClick: (c: AimagCenter) => void;
+  fictionalPointClick: (point: FictionalPoint, place: FictionalPlace) => void;
+  placeFocus: (target: FocusTarget) => void;
   userDotClick: (p: LatLng) => void;
   clear: () => void;
 };
@@ -97,6 +98,7 @@ export default function OsmMap({ initialPoint, initialZoom, initialQuery }: Prop
   const [map, setMap] = useState<L.Map | null>(null);
 
   const adminLayersRef = useRef<AdminLayers | null>(null);
+  const pointsLayerRef = useRef<PointsLayer | null>(null);
   const pinRef = useRef<L.Marker | null>(null);
 
   // Live location (geolocation)
@@ -114,8 +116,6 @@ export default function OsmMap({ initialPoint, initialZoom, initialQuery }: Prop
     () => (initialPoint && isInMongolia(initialPoint.lat, initialPoint.lng, 1) ? initialPoint : null),
     [initialPoint],
   );
-  // Нүүр хуудас эсвэл хуваалцсан холбоосоор аймгийн төв рүү орж ирсэн бол нэр, аймгийг нь шууд харуулна.
-  const startCenter = useMemo(() => (startPoint ? findCenterAt(startPoint.lat, startPoint.lng) : undefined), [startPoint]);
 
   const initialDetent: Detent = initialQuery ? "full" : startPoint ? "half" : "peek";
   const shellRef = useRef<HTMLDivElement>(null);
@@ -124,17 +124,9 @@ export default function OsmMap({ initialPoint, initialZoom, initialQuery }: Prop
   const sheet = useSheet(compact, initialDetent, { panelRef, headRef, shellRef });
 
   const [selection, setSelection] = useState<MapSelection | null>(() =>
-    startPoint
-      ? {
-          kind: "point",
-          lat: startPoint.lat,
-          lng: startPoint.lng,
-          title: startCenter?.name,
-          subtitle: startCenter?.province,
-        }
-      : null,
+    startPoint ? { kind: "point", lat: startPoint.lat, lng: startPoint.lng } : null,
   );
-  const [adminLayers, setAdminLayers] = useState<AdminLayerState>({ centers: true, districts: true });
+  const [adminLayers, setAdminLayers] = useState<AdminLayerState>({ districts: true, points: true });
   const [basemap, setBasemap] = useState<BasemapId>(() => readBasemap());
   const initialBasemapRef = useRef(basemap);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -231,7 +223,7 @@ export default function OsmMap({ initialPoint, initialZoom, initialQuery }: Prop
       lat: item.lat,
       lng: item.lng,
     });
-    const zoom = item.type === "aimag" ? 12 : item.kind === "settlement" ? 13 : item.kind === "street" ? 16 : 17;
+    const zoom = item.kind === "settlement" ? 13 : item.kind === "street" ? 16 : 17;
     selectPoint({ lat: item.lat, lng: item.lng, title: item.name, subtitle: item.detail || undefined }, "fly", zoom);
   }
 
@@ -250,7 +242,8 @@ export default function OsmMap({ initialPoint, initialZoom, initialQuery }: Prop
   // Leaflet-ийн listener-үүд үргэлж хамгийн сүүлийн handler-ийг дуудна.
   const handlers = useRef<MapHandlers>({
     mapClick: () => {},
-    centerClick: () => {},
+    fictionalPointClick: () => {},
+    placeFocus: () => {},
     userDotClick: () => {},
     clear: () => {},
   });
@@ -263,12 +256,20 @@ export default function OsmMap({ initialPoint, initialZoom, initialQuery }: Prop
         }
         selectPoint({ lat, lng }, "click");
       },
-      centerClick: (c) =>
+      fictionalPointClick: (point, place) =>
         selectPoint(
-          { lat: c.lat, lng: c.lng, title: c.name, subtitle: c.province },
-          "fly",
-          Math.max(mapRef.current?.getZoom() ?? 0, 12),
+          { lat: point.lat, lng: point.lng, title: point.name, subtitle: `${place.name}, жишээ өгөгдөл` },
+          "click",
         ),
+      placeFocus: ({ bounds, minZoom }) => {
+        const m = mapRef.current;
+        if (!m) return;
+        // Цөөн цэгтэй газрын хүрээ жижиг тул гудамжны түвшинд хүртэл томруулахгүй: minZoom..minZoom+2.
+        const occlusion = compact ? sheet.occlusion : 0;
+        const fit = m.getBoundsZoom(bounds, false, L.point(64, 64 + occlusion));
+        const zoom = Math.min(Math.max(fit, minZoom), minZoom + 2);
+        flyToVisible(m, bounds.getCenter(), zoom, occlusion);
+      },
       userDotClick: (p) => selectPoint({ lat: p.lat, lng: p.lng, title: "Миний байршил" }, "click"),
       clear: clearSelection,
     };
@@ -320,10 +321,10 @@ export default function OsmMap({ initialPoint, initialZoom, initialQuery }: Prop
     writeBasemap(basemap);
   }, [map, basemap]);
 
-  // --- Аймгийн төвүүд (pin) ба нийслэлийн дүүргүүд (нутаг) ---
+  // --- Нийслэлийн дүүргүүд (нутаг) ---
   useEffect(() => {
     if (!map) return;
-    const admin = addAdminLayers(map, (c) => handlers.current.centerClick(c));
+    const admin = addAdminLayers(map);
     adminLayersRef.current = admin;
     return () => {
       admin.remove();
@@ -334,9 +335,28 @@ export default function OsmMap({ initialPoint, initialZoom, initialQuery }: Prop
   useEffect(() => {
     const admin = adminLayersRef.current;
     if (!map || !admin) return;
-    admin.setCentersVisible(adminLayers.centers);
     admin.setDistrictsVisible(adminLayers.districts);
-  }, [map, adminLayers]);
+  }, [map, adminLayers.districts]);
+
+  // --- Жишээ (зохиомол) цэгүүд: бөөгнөрөл ба цэгүүд ---
+  useEffect(() => {
+    if (!map) return;
+    const points = addPointsLayer(map, {
+      pointClick: (point, place) => handlers.current.fictionalPointClick(point, place),
+      placeClick: (target) => handlers.current.placeFocus(target),
+    });
+    pointsLayerRef.current = points;
+    return () => {
+      points.remove();
+      pointsLayerRef.current = null;
+    };
+  }, [map]);
+
+  useEffect(() => {
+    const points = pointsLayerRef.current;
+    if (!map || !points) return;
+    points.setVisible(adminLayers.points);
+  }, [map, adminLayers.points]);
 
   // --- URL-аас ирсэн анхны цэг (?lat=&lng=[&z=]) ---
   useEffect(() => {
@@ -344,10 +364,10 @@ export default function OsmMap({ initialPoint, initialZoom, initialQuery }: Prop
     const { compact: isCompact, halfHeight } = latest.current;
     // Самбарын хэмжээ хараахан хэмжигдээгүй байж болох тул дэлгэцийн хагасаар тооцно.
     const occluded = isCompact ? halfHeight || map.getSize().y * 0.5 : 0;
-    map.setView([startPoint.lat, startPoint.lng], initialZoom ?? (startCenter ? 12 : 15), { animate: false });
+    map.setView([startPoint.lat, startPoint.lng], initialZoom ?? 15, { animate: false });
     if (occluded) map.panBy([0, occluded / 2], { animate: false });
     placePin(map, startPoint.lat, startPoint.lng);
-  }, [map, startPoint, startCenter, initialZoom, placePin]);
+  }, [map, startPoint, initialZoom, placePin]);
 
   // --- Гарын товчлол: "/" эсвэл Ctrl/⌘+K → хайлт, Esc → сонголт арилгах ---
   useEffect(() => {
@@ -509,7 +529,7 @@ export default function OsmMap({ initialPoint, initialZoom, initialQuery }: Prop
               <IconLocate />
             </ControlButton>
             {tracking && userPos && (
-              <ControlButton label="Над руу очих" onClick={centerOnMe}>
+              <ControlButton label="Миний байршил руу очих" onClick={centerOnMe}>
                 <IconNavigate />
               </ControlButton>
             )}

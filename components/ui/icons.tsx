@@ -242,6 +242,17 @@ export function IconRadar(p: IconProps) {
   );
 }
 
+/** Тархсан цэгүүд (жишээ цэгийн давхарга). */
+export function IconScatter(p: IconProps) {
+  return (
+    <Icon {...p}>
+      <circle cx="7" cy="8" r="2.5" />
+      <circle cx="16.5" cy="7" r="2" />
+      <circle cx="12" cy="16.5" r="3" />
+    </Icon>
+  );
+}
+
 export function IconGlobe(p: IconProps) {
   return (
     <Icon {...p}>

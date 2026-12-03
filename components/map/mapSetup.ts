@@ -285,6 +285,19 @@ export function pinIcon(): L.DivIcon {
 }
 
 /**
+ * Гараар (Tab) сонгосон marker дээр Enter эсвэл Space дарахад `action` ажиллана. Leaflet 1.9 marker-т
+ * tabindex, role="button" өгдөг ч Enter-ээр click үүсгэдэггүй (зөвхөн popup нээдэг).
+ */
+export function activateOnKey(marker: L.Marker, action: () => void): L.Marker {
+  return marker.on("keydown", (e: L.LeafletKeyboardEvent) => {
+    const key = e.originalEvent;
+    if (key.key !== "Enter" && key.key !== " ") return;
+    key.preventDefault();
+    if (!key.repeat) action();
+  });
+}
+
+/**
  * Цэгийг дэлгэцийн харагдах хэсгийн (доод самбараар халхлагдаагүй) төвд аваачна.
  * @param occludedBottom — доод самбарын харагдах өндөр (px)
  */

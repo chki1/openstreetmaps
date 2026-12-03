@@ -529,6 +529,65 @@ section+.osm-section {
 }
 
 
+/* Жишээ цэгийн өнгөний тайлбар: "Жишээ цэгүүд" мөрийн нэртэй нэг баганад (дүрс 30 px + зай 12 px). */
+
+.osm-legend {
+    margin: 2px 0 8px 42px;
+}
+
+.osm-legend__title {
+    margin: 0 0 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+}
+
+.osm-legend__scale {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.osm-legend__step {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+}
+
+.osm-legend__swatch {
+    height: 10px;
+    background: var(--swatch);
+    /* Цайвар дэвсгэр дээр шар, харанхуй дээр нил ягаан шат бүдэг тул нарийн хүрээтэй. */
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 14%, transparent);
+}
+
+.osm-legend__step:first-child .osm-legend__swatch {
+    border-radius: 5px 0 0 5px;
+}
+
+.osm-legend__step:last-child .osm-legend__swatch {
+    border-radius: 0 5px 5px 0;
+}
+
+.osm-legend__label {
+    font-size: 12px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    white-space: nowrap;
+}
+
+.osm-legend__note {
+    margin: 8px 0 0;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--muted);
+}
+
+
 /* --- Том дэлгэц: самбар зүүн баганад --- */
 
 @media (min-width: 900px) {

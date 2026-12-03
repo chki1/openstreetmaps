@@ -2,18 +2,16 @@
 
 import { useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
 import type { LatLng } from "../../lib/geo/mongolia";
-import { AIMAG_CENTERS, matchesAimag, type AimagCenter } from "../../lib/geo/places";
 import { suggestPlaces, w3wSuggest, type PlaceHit, type PlaceKind, type W3WSuggestion } from "../../lib/geo/services";
-import { haversineKm } from "../../lib/geo/util";
 import { looksLikeW3W, parseW3W, w3wSuggestInput } from "../../lib/geo/w3w";
 import { addRecent, readRecent, writeRecent, type RecentPlace } from "./recent";
 
 // Газрын зургийн хайлт: бичих зуур санал болгоно.
-//  - хоосон үед: сүүлд хайсан газрууд + аймгийн төвүүд;
-//  - бичихэд: what3words, аймгийн төв, OSM-ийн газар/хаяг (Photon).
+//  - хоосон үед: сүүлд хайсан газрууд;
+//  - бичихэд: what3words эсвэл OSM-ийн газар/хаяг (Photon).
 
 export type PlaceLikeItem = {
-  type: "recent" | "aimag" | "place";
+  type: "recent" | "place";
   key: string;
   name: string;
   detail: string;
@@ -40,10 +38,6 @@ const PLACE_MIN_CHARS = 2;
 const PLACE_DEBOUNCE_MS = 250;
 const W3W_DEBOUNCE_MS = 300;
 
-function aimagItem(a: AimagCenter): PlaceLikeItem {
-  return { type: "aimag", key: `aimag-${a.id}`, name: a.name, detail: a.province, lat: a.lat, lng: a.lng, kind: "settlement" };
-}
-
 export function itemPoint(item: SearchItem): LatLng | null {
   if (item.type === "w3w") return null;
   return { lat: item.lat, lng: item.lng };
@@ -66,7 +60,6 @@ export function useMapSearch({
   const [w3w, setW3w] = useState<Remote<W3WSuggestion> | null>(null);
 
   const q = query.trim();
-  const qLower = q.toLowerCase();
   const w3wInput = w3wSuggestInput(q);
   const w3wTyping = looksLikeW3W(q);
   const placeQuery = q.length >= PLACE_MIN_CHARS && !w3wTyping;
@@ -126,8 +119,14 @@ export function useMapSearch({
             },
           },
         });
+      } else {
+        out.push({
+          id: "hint",
+          title: "Хайлт",
+          items: [],
+          note: { tone: "muted", text: "Газрын нэр, хаяг эсвэл what3words хаяг бичнэ үү." },
+        });
       }
-      out.push({ id: "aimag", title: "Аймгийн төвүүд", items: AIMAG_CENTERS.map(aimagItem) });
       return out;
     }
 
@@ -149,9 +148,6 @@ export function useMapSearch({
       return out;
     }
 
-    const aimags = AIMAG_CENTERS.filter((a) => matchesAimag(a, qLower)).slice(0, 4);
-    if (aimags.length > 0) out.push({ id: "aimag", title: "Аймгийн төвүүд", items: aimags.map(aimagItem) });
-
     if (placeQuery) {
       const current = places && places.q === q ? places : null;
       if (!current) {
@@ -159,23 +155,27 @@ export function useMapSearch({
       } else if (current.status === "error") {
         out.push({ id: "place", title: "Газар, хаяг", items: [], note: { tone: "error", text: current.message } });
       } else {
-        // Аймгийн төвтэй давхцах (2 км дотор) илэрцийг хасна.
-        const items = current.items
-          .filter((hit) => !aimags.some((a) => haversineKm(a, hit) < 2 && hit.kind === "settlement"))
-          .map<SearchItem>((hit) => ({ type: "place", key: `place-${hit.id}`, name: hit.name, detail: hit.detail, lat: hit.lat, lng: hit.lng, kind: hit.kind }));
-        const nothingElse = aimags.length === 0;
+        const items = current.items.map<SearchItem>((hit) => ({
+          type: "place",
+          key: `place-${hit.id}`,
+          name: hit.name,
+          detail: hit.detail,
+          lat: hit.lat,
+          lng: hit.lng,
+          kind: hit.kind,
+        }));
         out.push({
           id: "place",
           title: "Газар, хаяг",
           items,
-          note: items.length === 0 && nothingElse ? { tone: "muted", text: `"${q}" нэртэй газар Монгол Улсад олдсонгүй.` } : undefined,
+          note: items.length === 0 ? { tone: "muted", text: `"${q}" нэртэй газар Монгол Улсад олдсонгүй.` } : undefined,
         });
       }
-    } else if (out.length === 0) {
+    } else {
       out.push({ id: "hint", title: "Хайлт", items: [], note: { tone: "muted", text: "Дор хаяж 2 тэмдэгт бичнэ үү." } });
     }
     return out;
-  }, [q, qLower, recent, places, w3w, w3wInput, w3wTyping, placeQuery]);
+  }, [q, recent, places, w3w, w3wInput, w3wTyping, placeQuery]);
 
   const flat = useMemo(() => groups.flatMap((g) => g.items), [groups]);
   const activeIndex = active >= 0 && active < flat.length ? active : -1;

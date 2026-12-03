@@ -41,7 +41,7 @@ function ItemIcon({ item }: { item: SearchItem }) {
       </span>
     );
   }
-  if (item.type === "aimag" || item.kind === "settlement") {
+  if (item.kind === "settlement") {
     return (
       <span className={`${base} bg-accent-soft text-accent`}>
         <IconCity size={17} />
