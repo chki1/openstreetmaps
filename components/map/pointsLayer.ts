@@ -10,30 +10,45 @@ import {
 import { RANK_STEPS, rankIndex } from "../../lib/geo/point-ranks";
 import { activateOnKey } from "./mapSetup";
 
-// Зохиомол (жишээ) цэгүүдийн давхарга. Холоос харахад газар бүр нэг бөөгнөрөл (тоотой дугуй),
-// ойртуулахад тухайн газрын цэгүүд тус тусдаа харагдана. Өнгө нь газрын нийт тоогоор тогтоно.
+// Зохиомол (жишээ) цэгүүдийн давхарга. Холоос харахад газар бүр нэг тоотой тойрог. Ойртуулахад тухайн
+// газрын цэгүүд гарах ба дэлгэц дээр ойрхон байгаа цэгүүд нэг тойрог болж нэгдэнэ. Тойрог бүрийн өнгө,
+// хэмжээ нь доторх цэгийн тоогоор тогтоно; ганц цэг бүгд ижил бараан тэмдэгтэй.
 
-/** Үүнээс ойртуулахад аймгийн бөөгнөрөл цэгүүдэд задарна. */
+/** Үүнээс ойртуулахад аймгийн тойрог цэгүүдэд задарна. */
 const AIMAG_POINTS_MIN_ZOOM = 8;
-/** Үүнээс ойртуулахад нийслэлийн бөөгнөрөл дүүргүүдийн бөөгнөрөлд задарна. */
+/** Үүнээс ойртуулахад нийслэлийн тойрог дүүргүүдийн тойрогт задарна. */
 const CAPITAL_SPLIT_ZOOM = 10;
-/** Үүнээс ойртуулахад дүүргийн бөөгнөрөл цэгүүдэд задарна. */
+/** Үүнээс ойртуулахад дүүргийн тойрог цэгүүдэд задарна. */
 const DISTRICT_POINTS_MIN_ZOOM = 12;
+/** Газрын зургийн хамгийн ойр томруулалт: энд цэгүүдийг бүлэглэхгүй, бүгд тус тусдаа. */
+const UNGROUPED_ZOOM = 19;
+/** Дэлгэц дээр үүнээс ойр (px) байгаа цэгүүд нэг бүлэг болно. */
+const GROUP_RADIUS = 40;
 
-/** Бөөгнөрлийн диаметр (px) шат бүрээр, хүрээ ба нарийн шугамыг оруулаад. Өнгөөс гадна хэмжээ ч ялгана. */
+/** Тойргийн диаметр (px) шат бүрээр, хүрээ ба нарийн шугамыг оруулаад. Өнгөөс гадна хэмжээ ч ялгана. */
 const BUBBLE_SIZES = [30, 33, 36, 40, 44, 48] as const;
-/** Зэргэлдээ бөөгнөрлүүдийн хоорондох хамгийн бага зай (px). */
+/** Зэргэлдээ тойргуудын хоорондох хамгийн бага зай (px). */
 const BUBBLE_GAP = 4;
 const NUDGE_ROUNDS = 40;
-/** Дүүргийн бөөгнөрлийн доод ирмэг дүүргийн нэрээс дээш ийм зайтай (px) байна. */
+/** Түлхэлтийн торын нүдний хэмжээ: хамгийн том хоёр тойрог давхцаж болох зай. */
+const NUDGE_CELL = Math.max(...BUBBLE_SIZES) + BUBBLE_GAP;
+/** Дүүргийн тойргийн доод ирмэг дүүргийн нэрээс дээш ийм зайтай (px) байна. */
 const DISTRICT_LIFT = 10;
 
 /** Цэгийн дарах талбай (px); харагдах цэг нь 12 px. */
 const POINT_HIT = 28;
+/** Ойроос харах үеийн цэгийн тэмдэг: бүх цэгт нэг (газрын цэгийн тооноос үл хамаарна). */
+const POINT_ICON = L.divIcon({
+  className: "osm-fpoint",
+  html: '<span class="osm-fpoint__dot"></span>',
+  iconSize: [POINT_HIT, POINT_HIT],
+  iconAnchor: [POINT_HIT / 2, POINT_HIT / 2],
+  tooltipAnchor: [0, -8],
+});
 /** Цэгүүдийг дэлгэцээс бага зэрэг илүү хүрээнд зурна (чирэхэд ирмэг хоосон харагдахгүй). */
 const VIEW_PAD = 0.3;
 
-/** Бөөгнөрөл дээр дарахад очих хамгийн бага томруулалт: тухайн газрын цэгүүд (нийслэлд дүүргүүд) харагдана. */
+/** Газрын тойрог дээр дарахад очих хамгийн бага томруулалт: тухайн газрын цэгүүд (нийслэлд дүүргүүд) харагдана. */
 const FOCUS_MIN_ZOOM: Readonly<Record<FictionalPlaceKind, number>> = {
   aimag: AIMAG_POINTS_MIN_ZOOM,
   capital: CAPITAL_SPLIT_ZOOM,
@@ -49,8 +64,23 @@ export type PointsLayer = {
 
 type PointsLayerEvents = {
   pointClick(point: FictionalPoint, place: FictionalPlace): void;
-  placeClick(target: FocusTarget): void;
+  /** Газрын эсвэл ойрхон цэгүүдийн тойрог дээр дарахад: тэр хэсэг рүү ойртоно. */
+  circleClick(target: FocusTarget): void;
 };
+
+/** Тоотой тойрог: газар (аймаг, нийслэл, дүүрэг) эсвэл дэлгэц дээр ойрхон цэгүүдийн бүлэг. */
+type Circle = {
+  key: string;
+  name: string;
+  anchor: L.LatLng;
+  count: number;
+  /** Тойргийн төв нь anchor-оос хэдэн px дээр байх (дүүргийн нэрийг халхлахгүй). */
+  lift: number;
+  target: FocusTarget;
+};
+
+/** Нэг томруулалтын зураглал: тойргууд (түлхсэн байрлалтай) ба ганц цэгүүд. */
+type Frame = { circles: Circle[]; positions: Map<string, L.LatLng>; singles: FictionalPoint[] };
 
 type Disc = { x: number; y: number; r: number };
 
@@ -67,10 +97,8 @@ function showsPoints(place: FictionalPlace, zoom: number): boolean {
   return false;
 }
 
-/** Бөөгнөрлийн диаметр ба түүний төв нь газрын цэгээс хэдэн px дээр байх. */
-function bubbleGeometry(place: FictionalPlace): { size: number; lift: number } {
-  const size = BUBBLE_SIZES[rankIndex(place.count)];
-  return { size, lift: place.kind === "district" ? DISTRICT_LIFT + size / 2 : 0 };
+function circleSize(count: number): number {
+  return BUBBLE_SIZES[rankIndex(count)];
 }
 
 /** Өнгийг RANK_STEPS-ээс шууд авна (тайлбарын хүснэгттэй нэг эх сурвалж). */
@@ -79,13 +107,43 @@ function rankStyle(step: number): string {
   return `--rank-fill:${color};--rank-ink:${ink}`;
 }
 
-/** Давхцсан дугуйнуудыг дэлгэцийн px-ээр бие биеэсээ түлхэж холдуулна (байрыг шууд өөрчилнө). */
+function gridKey(x: number, y: number, cell: number): string {
+  return `${Math.floor(x / cell)},${Math.floor(y / cell)}`;
+}
+
+/** 3×3 хөрш нүдний бүх индексийг буцаана. */
+function* neighbours(grid: Map<string, number[]>, x: number, y: number, cell: number): Generator<number> {
+  const cx = Math.floor(x / cell);
+  const cy = Math.floor(y / cell);
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dy = -1; dy <= 1; dy++) {
+      for (const i of grid.get(`${cx + dx},${cy + dy}`) ?? []) yield i;
+    }
+  }
+}
+
+function buildGrid(items: readonly { x: number; y: number }[], cell: number): Map<string, number[]> {
+  const grid = new Map<string, number[]>();
+  items.forEach((item, i) => {
+    const key = gridKey(item.x, item.y, cell);
+    const list = grid.get(key);
+    if (list) list.push(i);
+    else grid.set(key, [i]);
+  });
+  return grid;
+}
+
+/**
+ * Давхцсан дугуйнуудыг дэлгэцийн px-ээр бие биеэсээ түлхэж холдуулна (байрыг шууд өөрчилнө).
+ * Зөвхөн хөрш нүднийхийг шалгах тул хэдэн зуун тойрогтой ч хурдан.
+ */
 function spreadDiscs(discs: Disc[]): void {
   for (let round = 0; round < NUDGE_ROUNDS; round++) {
+    const grid = buildGrid(discs, NUDGE_CELL);
     let moved = false;
-    for (let i = 0; i < discs.length; i++) {
-      for (let j = i + 1; j < discs.length; j++) {
-        const a = discs[i];
+    discs.forEach((a, i) => {
+      for (const j of neighbours(grid, a.x, a.y, NUDGE_CELL)) {
+        if (j <= i) continue;
         const b = discs[j];
         const min = a.r + b.r + BUBBLE_GAP;
         const dx = b.x - a.x;
@@ -101,22 +159,23 @@ function spreadDiscs(discs: Disc[]): void {
         b.y += uy * push;
         moved = true;
       }
-    }
+    });
     if (!moved) break;
   }
 }
 
-function focusTarget(place: FictionalPlace): FocusTarget {
+function placeTarget(place: FictionalPlace): FocusTarget {
   const b = place.bounds;
   return { bounds: L.latLngBounds([b.south, b.west], [b.north, b.east]), minZoom: FOCUS_MIN_ZOOM[place.kind] };
 }
 
 /**
  * Газрын зураг дээр зохиомол цэгүүдийн давхаргыг нэмнэ. Анх нуугдсан байна; setVisible(true)-ээр харуулна.
- * Бөөгнөрөл, цэг дээр дарах нь газрын зургийн click (цэг сонгох) руу дамжихгүй (marker-ын
+ * Тойрог, цэг дээр дарах нь газрын зургийн click (цэг сонгох) руу дамжихгүй (marker-ын
  * bubblingMouseEvents анхдагчаар false).
  */
 export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
+  const placeById = new Map(FICTIONAL_PLACES.map((place) => [place.id, place]));
   const pointsByPlace = new Map<string, FictionalPoint[]>();
   for (const p of FICTIONAL_POINTS) {
     const list = pointsByPlace.get(p.placeId);
@@ -125,40 +184,106 @@ export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
   }
 
   const group = L.layerGroup().addTo(map);
-  /** Зурагдсан marker-ууд: "b:<placeId>" (бөөгнөрөл), "p:<pointId>" (цэг). */
+  /** Зурагдсан marker-ууд: "b:<placeId>" (газар), "g:<zoom>:<pointId>" (цэгийн бүлэг), "p:<pointId>" (цэг). */
   const rendered = new Map<string, L.Marker>();
-  /** Томруулалт бүрийн бөөгнөрлийн байрлал (түлхэлтийн дараах). */
-  const layouts = new Map<number, Map<string, L.LatLng>>();
+  /** Томруулалт бүрийн зураглал. Бүлэглэлт нь зөвхөн томруулалтаас хамаарна: чирэхэд өөрчлөгдөхгүй. */
+  const frames = new Map<number, Frame>();
   let visible = false;
 
-  /**
-   * Бөөгнөрлүүдийн харагдах төвийг px-ээр түлхэж, буцаад LatLng болгоно. marker-ын LatLng + iconAnchor нь
-   * дугуйн төвийг түлхсэн байрлалд тавина (түлхэлтгүй үед дүүргийн marker яг нэрийн цэг дээр байна).
-   */
-  function bubbleLayout(zoom: number, places: readonly FictionalPlace[]): Map<string, L.LatLng> {
-    const cached = layouts.get(zoom);
-    if (cached) return cached;
-    const discs: Disc[] = places.map((place) => {
-      const { size, lift } = bubbleGeometry(place);
-      const p = map.project([place.anchor.lat, place.anchor.lng], zoom);
-      return { x: p.x, y: p.y - lift, r: size / 2 };
-    });
-    spreadDiscs(discs);
-    const layout = new Map<string, L.LatLng>();
-    places.forEach((place, i) => {
-      const { lift } = bubbleGeometry(place);
-      layout.set(place.id, map.unproject(L.point(discs[i].x, discs[i].y + lift), zoom));
-    });
-    layouts.set(zoom, layout);
-    return layout;
+  function placeCircle(place: FictionalPlace): Circle {
+    const size = circleSize(place.count);
+    return {
+      key: `b:${place.id}`,
+      name: place.name,
+      anchor: L.latLng(place.anchor.lat, place.anchor.lng),
+      count: place.count,
+      lift: place.kind === "district" ? DISTRICT_LIFT + size / 2 : 0,
+      target: placeTarget(place),
+    };
   }
 
-  function bubbleMarker(place: FictionalPlace, at: L.LatLng): L.Marker {
-    const step = rankIndex(place.count);
-    const { size, lift } = bubbleGeometry(place);
-    const count = formatCount(place.count);
-    const label = `${place.name}: ${count} жишээ цэг`;
-    const open = () => on.placeClick(focusTarget(place));
+  function groupCircle(points: FictionalPoint[], at: L.LatLng, zoom: number): Circle {
+    const names = [...new Set(points.map((p) => placeById.get(p.placeId)?.name ?? ""))].filter(Boolean);
+    return {
+      key: `g:${zoom}:${points[0].id}`,
+      name: names.join(", "),
+      anchor: at,
+      count: points.length,
+      lift: 0,
+      // Нэг томруулалтаар ч гэсэн ойртуулж бүлгийг задална.
+      target: { bounds: L.latLngBounds(points.map((p) => [p.lat, p.lng])), minZoom: Math.min(zoom + 1, UNGROUPED_ZOOM) },
+    };
+  }
+
+  /**
+   * Цэгүүдийг дэлгэцийн px-ээр бүлэглэнэ (дэлхийн px координат, тухайн томруулалтад): бүлэглээгүй дараагийн
+   * цэгийг аваад, түүнээс GROUP_RADIUS дотор байгаа бүлэглээгүй бүх цэгийг нэгтгэж, дунджид нь тавина.
+   */
+  function groupPoints(zoom: number): { members: FictionalPoint[]; at: L.LatLng }[] {
+    const points: FictionalPoint[] = [];
+    for (const place of FICTIONAL_PLACES) {
+      if (showsPoints(place, zoom)) points.push(...(pointsByPlace.get(place.id) ?? []));
+    }
+    if (zoom >= UNGROUPED_ZOOM) return points.map((p) => ({ members: [p], at: L.latLng(p.lat, p.lng) }));
+
+    const xy = points.map((p) => map.project([p.lat, p.lng], zoom));
+    const grid = buildGrid(xy, GROUP_RADIUS);
+    const taken = new Uint8Array(points.length);
+    const out: { members: FictionalPoint[]; at: L.LatLng }[] = [];
+    points.forEach((seed, i) => {
+      if (taken[i]) return;
+      taken[i] = 1;
+      const idx = [i];
+      for (const j of neighbours(grid, xy[i].x, xy[i].y, GROUP_RADIUS)) {
+        if (taken[j] || xy[i].distanceTo(xy[j]) > GROUP_RADIUS) continue;
+        taken[j] = 1;
+        idx.push(j);
+      }
+      if (idx.length === 1) {
+        out.push({ members: [seed], at: L.latLng(seed.lat, seed.lng) });
+        return;
+      }
+      const sum = idx.reduce((acc, k) => acc.add(xy[k]), L.point(0, 0));
+      out.push({ members: idx.map((k) => points[k]), at: map.unproject(sum.divideBy(idx.length), zoom) });
+    });
+    return out;
+  }
+
+  /**
+   * Тойргуудын харагдах төвийг px-ээр түлхэж, буцаад LatLng болгоно. marker-ын LatLng + iconAnchor нь
+   * дугуйн төвийг түлхсэн байрлалд тавина (түлхэлтгүй үед дүүргийн marker яг нэрийн цэг дээр байна).
+   */
+  function layoutCircles(circles: readonly Circle[], zoom: number): Map<string, L.LatLng> {
+    const discs: Disc[] = circles.map((c) => {
+      const p = map.project(c.anchor, zoom);
+      return { x: p.x, y: p.y - c.lift, r: circleSize(c.count) / 2 };
+    });
+    spreadDiscs(discs);
+    const positions = new Map<string, L.LatLng>();
+    circles.forEach((c, i) => positions.set(c.key, map.unproject(L.point(discs[i].x, discs[i].y + c.lift), zoom)));
+    return positions;
+  }
+
+  function frameFor(zoom: number): Frame {
+    const cached = frames.get(zoom);
+    if (cached) return cached;
+    const circles = FICTIONAL_PLACES.filter((place) => isBubble(place, zoom)).map(placeCircle);
+    const singles: FictionalPoint[] = [];
+    for (const { members, at } of groupPoints(zoom)) {
+      if (members.length === 1) singles.push(members[0]);
+      else circles.push(groupCircle(members, at, zoom));
+    }
+    const frame = { circles, positions: layoutCircles(circles, zoom), singles };
+    frames.set(zoom, frame);
+    return frame;
+  }
+
+  function circleMarker(circle: Circle, at: L.LatLng): L.Marker {
+    const step = rankIndex(circle.count);
+    const size = circleSize(circle.count);
+    const count = formatCount(circle.count);
+    const label = `${circle.name}: ${count} жишээ цэг`;
+    const open = () => on.circleClick(circle.target);
     return activateOnKey(
       L.marker(at, {
         icon: L.divIcon({
@@ -166,8 +291,8 @@ export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
           // Тоо нь aria-hidden: товчны нэр title-аас ("<газар>: N жишээ цэг") ирнэ.
           html: `<span class="osm-rank__disc" style="${rankStyle(step)}" aria-hidden="true">${count}</span>`,
           iconSize: [size, size],
-          iconAnchor: [size / 2, size / 2 + lift],
-          tooltipAnchor: [0, -(size / 2 + lift + 2)],
+          iconAnchor: [size / 2, size / 2 + circle.lift],
+          tooltipAnchor: [0, -(size / 2 + circle.lift + 2)],
         }),
         title: label,
         alt: label,
@@ -175,7 +300,7 @@ export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
         riseOnHover: true,
         zIndexOffset: 100 + step,
       })
-        .bindTooltip(`<strong>${place.name}</strong><span>${count} жишээ цэг</span>`, {
+        .bindTooltip(`<strong>${circle.name}</strong><span>${count} жишээ цэг</span>`, {
           direction: "top",
           className: "osm-tip",
           opacity: 1,
@@ -186,16 +311,10 @@ export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
   }
 
   function pointMarker(point: FictionalPoint, place: FictionalPlace): L.Marker {
-    const step = rankIndex(place.count);
     return L.marker([point.lat, point.lng], {
-      icon: L.divIcon({
-        className: `osm-fpoint osm-fpoint--${step}`,
-        html: `<span class="osm-fpoint__dot" style="${rankStyle(step)}"></span>`,
-        iconSize: [POINT_HIT, POINT_HIT],
-        iconAnchor: [POINT_HIT / 2, POINT_HIT / 2],
-        tooltipAnchor: [0, -8],
-      }),
-      // Цэг олон тул Tab-аар дамжихгүй; бөөгнөрөл нь гараар ажиллана.
+      // Ойроос харахад бүх цэг ижил тэмдэгтэй: өнгө, тоо нь зөвхөн тойрогт.
+      icon: POINT_ICON,
+      // Цэг олон тул Tab-аар дамжихгүй; тойрог нь гараар ажиллана.
       keyboard: false,
     })
       .bindTooltip(`<strong>${point.name}</strong><span>${place.name}, жишээ өгөгдөл</span>`, {
@@ -209,7 +328,7 @@ export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
   function show(key: string, at: L.LatLng, create: () => L.Marker) {
     const existing = rendered.get(key);
     if (existing) {
-      // Байгаа marker-ыг хадгална: Tab-аар сонгосон бөөгнөрлийн focus алдагдахгүй.
+      // Байгаа marker-ыг хадгална: Tab-аар сонгосон тойргийн focus алдагдахгүй.
       if (!existing.getLatLng().equals(at)) existing.setLatLng(at);
       return;
     }
@@ -221,32 +340,28 @@ export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
   function sync() {
     if (!visible) return;
     const zoom = map.getZoom();
+    const frame = frameFor(zoom);
+    const view = map.getBounds().pad(VIEW_PAD);
     const wanted = new Set<string>();
 
-    const bubbles = FICTIONAL_PLACES.filter((place) => isBubble(place, zoom));
-    const layout = bubbleLayout(zoom, bubbles);
-    for (const place of bubbles) {
-      const key = `b:${place.id}`;
-      const at = layout.get(place.id);
-      if (!at) continue;
-      wanted.add(key);
-      show(key, at, () => bubbleMarker(place, at));
+    for (const circle of frame.circles) {
+      const at = frame.positions.get(circle.key) ?? circle.anchor;
+      if (!view.contains(at)) continue;
+      wanted.add(circle.key);
+      show(circle.key, at, () => circleMarker(circle, at));
     }
 
-    const view = map.getBounds().pad(VIEW_PAD);
-    for (const place of FICTIONAL_PLACES) {
-      if (!showsPoints(place, zoom)) continue;
-      for (const point of pointsByPlace.get(place.id) ?? []) {
-        if (!view.contains([point.lat, point.lng])) continue;
-        const key = `p:${point.id}`;
-        wanted.add(key);
-        show(key, L.latLng(point.lat, point.lng), () => pointMarker(point, place));
-      }
+    for (const point of frame.singles) {
+      const place = placeById.get(point.placeId);
+      if (!place || !view.contains([point.lat, point.lng])) continue;
+      const key = `p:${point.id}`;
+      wanted.add(key);
+      show(key, L.latLng(point.lat, point.lng), () => pointMarker(point, place));
     }
 
     for (const [key, marker] of rendered) {
       if (wanted.has(key)) continue;
-      // Enter-ээр нээсэн бөөгнөрөл цэгүүдэд задарч устахад focus <body> руу унахгүй, газрын зураг дээр үлдэнэ.
+      // Enter-ээр нээсэн тойрог задарч устахад focus <body> руу унахгүй, газрын зураг дээр үлдэнэ.
       if (marker.getElement()?.contains(document.activeElement)) map.getContainer().focus({ preventScroll: true });
       group.removeLayer(marker);
       rendered.delete(key);

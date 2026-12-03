@@ -32,13 +32,13 @@ export type FictionalPoint = {
 
 export const FICTIONAL_SEED = 20261203;
 
-const AIMAG_COUNT = 13;
-const DISTRICT_COUNT = 6;
 const CAPITAL_ID = "ulaanbaatar";
 const MAX_ATTEMPTS = 500;
 
-const AIMAG_RANK_PLAN = [0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 5];
-const DISTRICT_RANK_PLAN = [0, 1, 1, 2, 2, 3];
+/** 21 аймаг бүгд, шат бүрт 3–4 аймаг. */
+const AIMAG_RANK_PLAN = [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5];
+/** 9 дүүрэг бүгд, талбайгаар нь өсөхөөр. */
+const DISTRICT_RANK_PLAN = [0, 1, 1, 2, 2, 3, 3, 4, 4];
 
 /** Аймгийн цэгийг төвөөс тараах радиус (км). */
 const DEFAULT_RADIUS_KM = 70;
@@ -190,9 +190,8 @@ export function generateFictionalPoints(seed: number): { places: FictionalPlace[
     return point;
   };
 
-  // Аймгууд: нийслэлээс бусад 21-ээс 13-г сонгоно.
-  const aimagPool = AIMAG_CENTERS.filter((c) => c.id !== CAPITAL_ID);
-  const aimags = shuffle(aimagPool, rand).slice(0, AIMAG_COUNT);
+  // Аймгууд: нийслэлээс бусад 21 аймаг бүгд, шатыг санамсаргүй ононо.
+  const aimags = AIMAG_CENTERS.filter((c) => c.id !== CAPITAL_ID);
   const aimagPlan = shuffle(AIMAG_RANK_PLAN, rand);
 
   aimags.forEach((center, i) => {
@@ -225,10 +224,8 @@ export function generateFictionalPoints(seed: number): { places: FictionalPlace[
     });
   });
 
-  // Дүүргүүд: 9-өөс 6-г сонгоод талбайгаар нь өсөхөөр шатанд оноож, жижиг дүүрэг бага шат авна.
-  const districts: UbDistrict[] = shuffle(UB_DISTRICTS, rand)
-    .slice(0, DISTRICT_COUNT)
-    .sort((a, b) => ringAreaKm2(a.ring) - ringAreaKm2(b.ring));
+  // Дүүргүүд: 9 дүүрэг бүгд, талбайгаар нь өсөхөөр шатанд оноож, жижиг дүүрэг бага шат авна.
+  const districts: UbDistrict[] = UB_DISTRICTS.slice().sort((a, b) => ringAreaKm2(a.ring) - ringAreaKm2(b.ring));
   const districtPlaces: FictionalPlace[] = [];
 
   districts.forEach((district, i) => {

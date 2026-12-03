@@ -343,7 +343,7 @@ export default function OsmMap({ initialPoint, initialZoom, initialQuery }: Prop
     if (!map) return;
     const points = addPointsLayer(map, {
       pointClick: (point, place) => handlers.current.fictionalPointClick(point, place),
-      placeClick: (target) => handlers.current.placeFocus(target),
+      circleClick: (target) => handlers.current.placeFocus(target),
     });
     pointsLayerRef.current = points;
     return () => {

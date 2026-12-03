@@ -418,7 +418,19 @@
   outline-offset: 3px;
 }
 
-/* Цэг: 28 px ил тод дарах талбайн голд 12 px цэг. */
+/*
+ * Цэг: 28 px ил тод дарах талбайн голд 12 px цэг. Бүх цэг ижил өнгөтэй (шатны өнгө зөвхөн бөөгнөрөлд),
+ * тиймээс шат-тай андуурахгүйн тулд шар–нил ягаан цувааны бус бичгийн өнгийг (--ink) авна.
+ */
+.leaflet-container .osm-fpoint {
+  --fpoint-fill: var(--ink);
+}
+
+/* Хиймэл дагуулын зураг дээр харанхуй горимд ч бараан цэг, цагаан хүрээ. */
+.leaflet-container[data-basemap="satellite"] .osm-fpoint {
+  --fpoint-fill: #1d1d1f;
+}
+
 .osm-fpoint__dot {
   position: absolute;
   top: 50%;
@@ -426,7 +438,7 @@
   width: 12px;
   height: 12px;
   margin: -6px 0 0 -6px;
-  background: var(--rank-fill);
+  background: var(--fpoint-fill);
   border-radius: 50%;
   box-shadow:
     0 0 0 2px var(--rank-ring),
