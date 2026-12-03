@@ -44,6 +44,20 @@ const DISTRICT_RANK_PLAN = [0, 1, 1, 2, 2, 3, 3, 4, 4];
 const DEFAULT_RADIUS_KM = 70;
 const RADIUS_KM: Readonly<Record<string, number>> = { orkhon: 12, "darkhan-uul": 22, govisumber: 28 };
 
+// Бодит өгөгдөл (байгууллага, хаяг) суурин газарт төвлөрдөг: цэгүүдийг жигд тараавал ойртуулахад
+// бүлэг үүсэхгүй, хоосон тал дунд ганц нэг цэг л харагдана. Тиймээс:
+/** Аймгийн цэгийн энэ хувь нь аймгийн төв хотод, COUNTRYSIDE_SHARE нь хөдөө, үлдсэн нь тосгонуудад. */
+const TOWN_SHARE = 0.6;
+const COUNTRYSIDE_SHARE = 0.1;
+/** Тархалт (км, стандарт хазайлт): аймгийн төв хот 3–4 км, тосгон (сумын төв) 1 км орчим. */
+const TOWN_SPREAD_KM = 1.2;
+const VILLAGE_SPREAD_KM = 0.45;
+/** Тосгон аймгийн төвөөс радиусын энэ хувиас хол байна. */
+const VILLAGE_MIN_DISTANCE = 0.35;
+/** Дүүргийн цэгүүд хэдэн хороололд (төвлөрөл) бөөгнөрөх ба тус бүрийн тархалт; үлдсэн хувь нь жигд. */
+const HOTSPOT_SPREAD_KM = 0.6;
+const DISTRICT_SCATTER_SHARE = 0.15;
+
 /**
  * Шат бүрийн тооны муж RANK_STEPS-ээс: 0-р шат 3-аас эхэлнэ (1–2 цэгтэй газар хэт хоосон),
  * сүүлийн (дээд хязгааргүй) шат 130 хүртэл.
@@ -177,6 +191,37 @@ function insideAnyDistrict(lat: number, lng: number): boolean {
   return UB_DISTRICTS.some((d) => inRing(lat, lng, d.ring));
 }
 
+/** Стандарт хэвийн тархалттай тоо (Box–Muller). */
+function gaussian(rand: Random): number {
+  return Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand());
+}
+
+function offsetKm(from: LatLng, eastKm: number, northKm: number): LatLng {
+  const kmPerLng = 111.32 * Math.cos((from.lat * Math.PI) / 180);
+  return { lat: from.lat + northKm / 110.57, lng: from.lng + eastKm / kmPerLng };
+}
+
+/** Төвийг тойрсон хэвийн тархалттай цэг (суурин газрын байшин, байгууллага). */
+function around(center: LatLng, spreadKm: number, rand: Random): LatLng {
+  return offsetKm(center, gaussian(rand) * spreadKm, gaussian(rand) * spreadKm);
+}
+
+/** Төвөөс minKm..maxKm зайтай цагирагт талбайгаараа жигд цэг. */
+function inAnnulus(center: LatLng, minKm: number, maxKm: number, rand: Random): LatLng {
+  const dist = Math.sqrt(minKm ** 2 + rand() * (maxKm ** 2 - minKm ** 2));
+  const angle = rand() * 2 * Math.PI;
+  return offsetKm(center, dist * Math.cos(angle), dist * Math.sin(angle));
+}
+
+/** Нөхцөл хангасан цэг олтол дахин үүсгэнэ; олдохгүй бол null. */
+function sample(make: () => LatLng, valid: (p: LatLng) => boolean): LatLng | null {
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    const p = make();
+    if (valid(p)) return p;
+  }
+  return null;
+}
+
 export function generateFictionalPoints(seed: number): { places: FictionalPlace[]; points: FictionalPoint[] } {
   const rand = mulberry32(seed);
   const places: FictionalPlace[] = [];
@@ -197,20 +242,31 @@ export function generateFictionalPoints(seed: number): { places: FictionalPlace[
   aimags.forEach((center, i) => {
     const target = countForStep(aimagPlan[i], rand);
     const radius = RADIUS_KM[center.id] ?? DEFAULT_RADIUS_KM;
-    const kmPerLng = 111.32 * Math.cos((center.lat * Math.PI) / 180);
+    const town: LatLng = { lat: center.lat, lng: center.lng };
+    // Монголд, нийслэлээс гадна, өөрийн аймгийн төвд хамгийн ойр.
+    const valid = (p: LatLng) =>
+      isInMongolia(p.lat, p.lng, 0) && !insideAnyDistrict(p.lat, p.lng) && nearestCenterId(p.lat, p.lng) === center.id;
+
+    // Тосгонууд (сумын төв маягийн): цэг ихтэй аймагт олон.
+    const villages: LatLng[] = [];
+    const villageCount = Math.min(4, 1 + Math.floor(target / 30));
+    for (let v = 0; v < villageCount; v++) {
+      const spot = sample(() => inAnnulus(town, radius * VILLAGE_MIN_DISTANCE, radius, rand), valid);
+      if (spot) villages.push(spot);
+    }
+
     const own: FictionalPoint[] = [];
     for (let k = 0; k < target; k++) {
-      for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-        const dist = radius * Math.pow(rand(), 0.7);
-        const angle = rand() * 2 * Math.PI;
-        const lat = center.lat + (dist * Math.sin(angle)) / 110.57;
-        const lng = center.lng + (dist * Math.cos(angle)) / kmPerLng;
-        if (!isInMongolia(lat, lng, 0)) continue;
-        if (insideAnyDistrict(lat, lng)) continue;
-        if (nearestCenterId(lat, lng) !== center.id) continue;
-        own.push(addPoint(center.id, lat, lng));
-        break;
+      const roll = rand();
+      let make: () => LatLng;
+      if (roll >= 1 - COUNTRYSIDE_SHARE) make = () => inAnnulus(town, 0, radius, rand);
+      else if (roll < TOWN_SHARE || villages.length === 0) make = () => around(town, TOWN_SPREAD_KM, rand);
+      else {
+        const village = villages[Math.floor(rand() * villages.length)];
+        make = () => around(village, VILLAGE_SPREAD_KM, rand);
       }
+      const spot = sample(make, valid);
+      if (spot) own.push(addPoint(center.id, spot.lat, spot.lng));
     }
     if (own.length === 0) return;
     places.push({
@@ -231,15 +287,30 @@ export function generateFictionalPoints(seed: number): { places: FictionalPlace[
   districts.forEach((district, i) => {
     const target = countForStep(DISTRICT_RANK_PLAN[i], rand);
     const box = ringBounds(district.ring);
+    const inside = (p: LatLng) => inRing(p.lat, p.lng, district.ring);
+    const anywhere = (): LatLng => ({
+      lat: box.south + rand() * (box.north - box.south),
+      lng: box.west + rand() * (box.east - box.west),
+    });
+
+    // Хороолол (цэгийн төвлөрөл): эхнийх нь дүүргийн нэрийн цэг (ихэвчлэн суурьшсан хэсэг), бусад нь санамсаргүй.
+    const hotspots: LatLng[] = [{ lat: district.label.lat, lng: district.label.lng }];
+    const hotspotCount = Math.min(4, 1 + Math.floor(target / 20));
+    while (hotspots.length < hotspotCount) {
+      const spot = sample(anywhere, inside);
+      if (!spot) break;
+      hotspots.push(spot);
+    }
+
     const own: FictionalPoint[] = [];
     for (let k = 0; k < target; k++) {
-      for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-        const lat = box.south + rand() * (box.north - box.south);
-        const lng = box.west + rand() * (box.east - box.west);
-        if (!inRing(lat, lng, district.ring)) continue;
-        own.push(addPoint(districtPlaceId(district), lat, lng));
-        break;
+      let make: () => LatLng = anywhere;
+      if (rand() >= DISTRICT_SCATTER_SHARE) {
+        const hotspot = hotspots[Math.floor(rand() * hotspots.length)];
+        make = () => around(hotspot, HOTSPOT_SPREAD_KM, rand);
       }
+      const spot = sample(make, inside);
+      if (spot) own.push(addPoint(districtPlaceId(district), spot.lat, spot.lng));
     }
     if (own.length === 0) return;
     districtPlaces.push({

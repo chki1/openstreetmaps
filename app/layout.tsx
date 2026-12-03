@@ -5,6 +5,7 @@ import SiteHeader, { SiteHeaderBar } from "../components/layout/SiteHeader";
 import { SITE_NAME } from "../lib/site";
 import { THEME_INIT_SCRIPT } from "../lib/theme";
 import "./globals.css";
+import { Analytics } from "@vercel/analytics/next"
 
 // Монгол кирилл үсгийн Ө, Ү нь "cyrillic-ext" дэд олонлогт байдаг тул хоёуланг нь ачаална.
 const golos = Golos_Text({

@@ -13,7 +13,8 @@ export type RankStep = {
 export const RANK_STEPS: readonly RankStep[] = [
   { min: 1, max: 9, color: "#fcce25", ink: "#1d1d1f", label: "1–9" },
   { min: 10, max: 19, color: "#f89540", ink: "#1d1d1f", label: "10–19" },
-  { min: 20, max: 39, color: "#e16462", ink: "#ffffff", label: "20–39" },
+  // Цагаан тоо энэ өнгөн дээр 3.4:1 л байдаг; бараан нь 5.0:1 (жижиг текстэд 4.5:1 шаардлагатай).
+  { min: 20, max: 39, color: "#e16462", ink: "#1d1d1f", label: "20–39" },
   { min: 40, max: 59, color: "#b52f8c", ink: "#ffffff", label: "40–59" },
   { min: 60, max: 99, color: "#7e03a8", ink: "#ffffff", label: "60–99" },
   { min: 100, max: null, color: "#41049d", ink: "#ffffff", label: "100+" },

@@ -261,13 +261,13 @@ export default function OsmMap({ initialPoint, initialZoom, initialQuery }: Prop
           { lat: point.lat, lng: point.lng, title: point.name, subtitle: `${place.name}, жишээ өгөгдөл` },
           "click",
         ),
-      placeFocus: ({ bounds, minZoom }) => {
+      placeFocus: ({ bounds, minZoom, maxZoom }) => {
         const m = mapRef.current;
         if (!m) return;
-        // Цөөн цэгтэй газрын хүрээ жижиг тул гудамжны түвшинд хүртэл томруулахгүй: minZoom..minZoom+2.
+        // Хүрээг багтаах томруулалт, minZoom..maxZoom-д хязгаарлана (бүлгийн хувьд яг задрах түвшин).
         const occlusion = compact ? sheet.occlusion : 0;
         const fit = m.getBoundsZoom(bounds, false, L.point(64, 64 + occlusion));
-        const zoom = Math.min(Math.max(fit, minZoom), minZoom + 2);
+        const zoom = Math.min(Math.max(fit, minZoom), maxZoom);
         flyToVisible(m, bounds.getCenter(), zoom, occlusion);
       },
       userDotClick: (p) => selectPoint({ lat: p.lat, lng: p.lng, title: "Миний байршил" }, "click"),

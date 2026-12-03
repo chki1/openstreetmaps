@@ -20,8 +20,13 @@ const AIMAG_POINTS_MIN_ZOOM = 8;
 const CAPITAL_SPLIT_ZOOM = 10;
 /** Үүнээс ойртуулахад дүүргийн тойрог цэгүүдэд задарна. */
 const DISTRICT_POINTS_MIN_ZOOM = 12;
-/** Газрын зургийн хамгийн ойр томруулалт: энд цэгүүдийг бүлэглэхгүй, бүгд тус тусдаа. */
-const UNGROUPED_ZOOM = 19;
+/**
+ * Үүнээс ойртуулахад цэгүүдийг бүлэглэхгүй, бүгд тус тусдаа. Түгээмэл сангууд ч 16-р түвшин хүртэл
+ * бүлэглэдэг (supercluster, Google MarkerClusterer: maxZoom 16); 17-оос цэгүүд бие биеэ халхлахаа больдог.
+ */
+const UNGROUPED_ZOOM = 17;
+/** Газрын тойрог дээр дарахад FOCUS_MIN_ZOOM-оос хамгийн ихдээ хэдэн түвшин ойртох. */
+const PLACE_FOCUS_RANGE = 2;
 /** Дэлгэц дээр үүнээс ойр (px) байгаа цэгүүд нэг бүлэг болно. */
 const GROUP_RADIUS = 40;
 
@@ -55,7 +60,8 @@ const FOCUS_MIN_ZOOM: Readonly<Record<FictionalPlaceKind, number>> = {
   district: DISTRICT_POINTS_MIN_ZOOM,
 };
 
-export type FocusTarget = { bounds: L.LatLngBounds; minZoom: number };
+/** Тойрог дээр дарахад очих хэсэг: bounds-ийг багтаах томруулалтыг minZoom..maxZoom-д хязгаарлана. */
+export type FocusTarget = { bounds: L.LatLngBounds; minZoom: number; maxZoom: number };
 
 export type PointsLayer = {
   setVisible(visible: boolean): void;
@@ -76,8 +82,14 @@ type Circle = {
   count: number;
   /** Тойргийн төв нь anchor-оос хэдэн px дээр байх (дүүргийн нэрийг халхлахгүй). */
   lift: number;
-  target: FocusTarget;
+  /** Дарах үед л тооцно (бүлгийн задрах түвшинг олоход бусад томруулалтын бүлэглэлт хэрэгтэй). */
+  focus: () => FocusTarget;
 };
+
+type PointGroup = { members: FictionalPoint[]; at: L.LatLng };
+
+/** Нэг томруулалтын бүлэглэлт: бүлгүүд ба цэг бүр аль бүлэгт (индекс) орсон. */
+type Grouping = { groups: PointGroup[]; groupOf: Map<string, number> };
 
 /** Нэг томруулалтын зураглал: тойргууд (түлхсэн байрлалтай) ба ганц цэгүүд. */
 type Frame = { circles: Circle[]; positions: Map<string, L.LatLng>; singles: FictionalPoint[] };
@@ -166,7 +178,8 @@ function spreadDiscs(discs: Disc[]): void {
 
 function placeTarget(place: FictionalPlace): FocusTarget {
   const b = place.bounds;
-  return { bounds: L.latLngBounds([b.south, b.west], [b.north, b.east]), minZoom: FOCUS_MIN_ZOOM[place.kind] };
+  const minZoom = FOCUS_MIN_ZOOM[place.kind];
+  return { bounds: L.latLngBounds([b.south, b.west], [b.north, b.east]), minZoom, maxZoom: minZoom + PLACE_FOCUS_RANGE };
 }
 
 /**
@@ -186,7 +199,8 @@ export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
   const group = L.layerGroup().addTo(map);
   /** Зурагдсан marker-ууд: "b:<placeId>" (газар), "g:<zoom>:<pointId>" (цэгийн бүлэг), "p:<pointId>" (цэг). */
   const rendered = new Map<string, L.Marker>();
-  /** Томруулалт бүрийн зураглал. Бүлэглэлт нь зөвхөн томруулалтаас хамаарна: чирэхэд өөрчлөгдөхгүй. */
+  /** Томруулалт бүрийн бүлэглэлт ба зураглал. Зөвхөн томруулалтаас хамаарна: чирэхэд өөрчлөгдөхгүй. */
+  const groupings = new Map<number, Grouping>();
   const frames = new Map<number, Frame>();
   let visible = false;
 
@@ -198,7 +212,7 @@ export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
       anchor: L.latLng(place.anchor.lat, place.anchor.lng),
       count: place.count,
       lift: place.kind === "district" ? DISTRICT_LIFT + size / 2 : 0,
-      target: placeTarget(place),
+      focus: () => placeTarget(place),
     };
   }
 
@@ -210,8 +224,11 @@ export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
       anchor: at,
       count: points.length,
       lift: 0,
-      // Нэг томруулалтаар ч гэсэн ойртуулж бүлгийг задална.
-      target: { bounds: L.latLngBounds(points.map((p) => [p.lat, p.lng])), minZoom: Math.min(zoom + 1, UNGROUPED_ZOOM) },
+      // Бүлэг яг задрах түвшинд очно (supercluster-ийн getClusterExpansionZoom шиг): дутуу ч, хэт ч ойртохгүй.
+      focus: () => {
+        const z = expansionZoom(points, zoom);
+        return { bounds: L.latLngBounds(points.map((p) => [p.lat, p.lng])), minZoom: z, maxZoom: z };
+      },
     };
   }
 
@@ -219,34 +236,57 @@ export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
    * Цэгүүдийг дэлгэцийн px-ээр бүлэглэнэ (дэлхийн px координат, тухайн томруулалтад): бүлэглээгүй дараагийн
    * цэгийг аваад, түүнээс GROUP_RADIUS дотор байгаа бүлэглээгүй бүх цэгийг нэгтгэж, дунджид нь тавина.
    */
-  function groupPoints(zoom: number): { members: FictionalPoint[]; at: L.LatLng }[] {
+  function groupingAt(zoom: number): Grouping {
+    const cached = groupings.get(zoom);
+    if (cached) return cached;
+
     const points: FictionalPoint[] = [];
     for (const place of FICTIONAL_PLACES) {
       if (showsPoints(place, zoom)) points.push(...(pointsByPlace.get(place.id) ?? []));
     }
-    if (zoom >= UNGROUPED_ZOOM) return points.map((p) => ({ members: [p], at: L.latLng(p.lat, p.lng) }));
+    const groups: PointGroup[] = [];
+    if (zoom >= UNGROUPED_ZOOM) {
+      for (const p of points) groups.push({ members: [p], at: L.latLng(p.lat, p.lng) });
+    } else {
+      const xy = points.map((p) => map.project([p.lat, p.lng], zoom));
+      const grid = buildGrid(xy, GROUP_RADIUS);
+      const taken = new Uint8Array(points.length);
+      points.forEach((seed, i) => {
+        if (taken[i]) return;
+        taken[i] = 1;
+        const idx = [i];
+        for (const j of neighbours(grid, xy[i].x, xy[i].y, GROUP_RADIUS)) {
+          if (taken[j] || xy[i].distanceTo(xy[j]) > GROUP_RADIUS) continue;
+          taken[j] = 1;
+          idx.push(j);
+        }
+        if (idx.length === 1) {
+          groups.push({ members: [seed], at: L.latLng(seed.lat, seed.lng) });
+          return;
+        }
+        const sum = idx.reduce((acc, k) => acc.add(xy[k]), L.point(0, 0));
+        groups.push({ members: idx.map((k) => points[k]), at: map.unproject(sum.divideBy(idx.length), zoom) });
+      });
+    }
 
-    const xy = points.map((p) => map.project([p.lat, p.lng], zoom));
-    const grid = buildGrid(xy, GROUP_RADIUS);
-    const taken = new Uint8Array(points.length);
-    const out: { members: FictionalPoint[]; at: L.LatLng }[] = [];
-    points.forEach((seed, i) => {
-      if (taken[i]) return;
-      taken[i] = 1;
-      const idx = [i];
-      for (const j of neighbours(grid, xy[i].x, xy[i].y, GROUP_RADIUS)) {
-        if (taken[j] || xy[i].distanceTo(xy[j]) > GROUP_RADIUS) continue;
-        taken[j] = 1;
-        idx.push(j);
-      }
-      if (idx.length === 1) {
-        out.push({ members: [seed], at: L.latLng(seed.lat, seed.lng) });
-        return;
-      }
-      const sum = idx.reduce((acc, k) => acc.add(xy[k]), L.point(0, 0));
-      out.push({ members: idx.map((k) => points[k]), at: map.unproject(sum.divideBy(idx.length), zoom) });
-    });
-    return out;
+    const groupOf = new Map<string, number>();
+    groups.forEach((g, gi) => g.members.forEach((p) => groupOf.set(p.id, gi)));
+    const grouping = { groups, groupOf };
+    groupings.set(zoom, grouping);
+    return grouping;
+  }
+
+  /**
+   * Бүлгийн цэгүүд хэд хэдэн бүлэг/цэг болж задрах хамгийн бага томруулалт. Бүлэглэлт шатлалгүй (шунахай)
+   * тул "бүгд нэг бүлэгт үлдсэн эсэх"-ийг шалгана.
+   */
+  function expansionZoom(members: readonly FictionalPoint[], zoom: number): number {
+    for (let z = zoom + 1; z < UNGROUPED_ZOOM; z++) {
+      const { groupOf } = groupingAt(z);
+      const first = groupOf.get(members[0].id);
+      if (members.some((p) => groupOf.get(p.id) !== first)) return z;
+    }
+    return UNGROUPED_ZOOM;
   }
 
   /**
@@ -269,7 +309,7 @@ export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
     if (cached) return cached;
     const circles = FICTIONAL_PLACES.filter((place) => isBubble(place, zoom)).map(placeCircle);
     const singles: FictionalPoint[] = [];
-    for (const { members, at } of groupPoints(zoom)) {
+    for (const { members, at } of groupingAt(zoom).groups) {
       if (members.length === 1) singles.push(members[0]);
       else circles.push(groupCircle(members, at, zoom));
     }
@@ -283,7 +323,7 @@ export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
     const size = circleSize(circle.count);
     const count = formatCount(circle.count);
     const label = `${circle.name}: ${count} жишээ цэг`;
-    const open = () => on.circleClick(circle.target);
+    const open = () => on.circleClick(circle.focus());
     return activateOnKey(
       L.marker(at, {
         icon: L.divIcon({

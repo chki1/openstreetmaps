@@ -29,12 +29,42 @@ Short design, 3 Dec 2026. Extends `2026-12-03-fictional-points-design.md`.
 - Where a place shows its points (aimag from zoom 8, district from 12), points are grouped per zoom with a
   greedy grid clustering on world pixel coordinates: take the next ungrouped point, gather every ungrouped
   point within 40 px, place the group at their average. Computed once per zoom, so panning never
-  regroups. At the last zoom (19) nothing is grouped.
+  regroups. From zoom 17 nothing is grouped (see the revision below).
 - A group of 2 or more is a circle with the rank colour and size of its own count and the number. A single
   point is the dark dot.
 - Clicking a group zooms to its points, at least one zoom further, so it splits. Enter or Space does the
   same. The tooltip names the place (or places) and the count.
 - Place circles and group circles share the overlap nudge.
+
+## Revision after researching other map sites (3 Dec 2026)
+
+The user asked to compare with similar sites and fix the points. Sources read: the supercluster README,
+the Mapbox GL JS cluster example, the Google `@googlemaps/markerclusterer` README and docs, and the
+Leaflet.markercluster source defaults. The PeerJ paper on clustering UX could not be read (HTTP 403).
+
+| | Cluster radius | Last clustered zoom | Click on a cluster |
+|---|---|---|---|
+| supercluster | 40 px | 16 | (API) `getClusterExpansionZoom` |
+| Mapbox GL JS example | 50 px | 14 | ease to the expansion zoom |
+| Google MarkerClusterer | 60 px | 16 | fit the cluster bounds |
+| Leaflet.markercluster | 80 px | — | zoom to bounds; spiderfy at max zoom |
+| This site, before | 40 px | 18 | fit bounds, clamped to +1..+3 |
+
+Changes:
+
+- **Data gathers around settlements.** Uniformly scattered points almost never form groups when zoomed in;
+  real data does. Per aimag: 60% around the centre town (σ 1.2 km), 30% around 1–4 villages (σ 0.45 km),
+  10% anywhere in the radius. Per district: 85% around 1–4 hotspots (the first is the label point,
+  σ 0.6 km), 15% anywhere. Same seed, still deterministic; total is now 1,262.
+- **Grouping stops after zoom 16**, like supercluster and Google. From zoom 17 every point is single; with
+  this data no two points are within 12 px of each other there, so no spiderfy is needed.
+- **Clicking a group goes to its expansion zoom**: the first zoom where its points no longer share one
+  group. The grouping is greedy, so the test is "not all in one group", not parent/child.
+  `FocusTarget` gained `maxZoom`; groups use min = max = expansion zoom, places keep +2.
+- **Number contrast:** step 2 (`#e16462`) now uses dark ink (5.0:1) instead of white (3.4:1).
+- **Palette kept.** The dataviz validator flags the ramp as more than one hue and its yellow end as low
+  contrast on white. Kept on purpose: the user picked it, and every circle also shows its count as size
+  and printed number inside a 2 px ring.
 
 ## Copy
 
