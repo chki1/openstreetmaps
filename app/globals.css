@@ -24,6 +24,8 @@
     --night: #000000;
     --hero-fg: #1d1d1f;
     --hero-night: 0;
+    /* Утасны бүхээгийн лого: Apple-ийн системийн цэнхэр. */
+    --booth: #007aff;
     --danger: #c62828;
     --danger-soft: #fdecec;
     /* Газрын зураг дээр Монгол Улсаас гадна талыг далдлах өнгө. */
@@ -47,6 +49,7 @@
     --night: #000000;
     --hero-fg: #ffffff;
     --hero-night: 1;
+    --booth: #0a84ff;
     --danger: #ff6b61;
     --danger-soft: #3a1513;
     --map-mask: #000000;
@@ -69,6 +72,7 @@
         --night: #000000;
         --hero-fg: #ffffff;
         --hero-night: 1;
+        --booth: #0a84ff;
         --danger: #ff6b61;
         --danger-soft: #3a1513;
         --map-mask: #000000;
@@ -95,6 +99,7 @@
     --color-accent-ink: var(--accent-ink);
     --color-accent-soft: var(--accent-soft);
     --color-night: var(--night);
+    --color-booth: var(--booth);
     --color-danger: var(--danger);
     --color-danger-soft: var(--danger-soft);
     --font-sans: var(--font-golos), system-ui, sans-serif;

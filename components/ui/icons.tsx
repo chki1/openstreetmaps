@@ -289,19 +289,23 @@ export function IconAuto(p: IconProps) {
 }
 
 /** Сайтын тэмдэг: анхааруулгын гурвалжин. */
+/** Бүхээгийн суурь, утасны бараан хэсэг: логоны өнгөнөөс 35% бараан. */
+const BOOTH_SHADE = "color-mix(in srgb, currentColor 65%, #000)";
+
 /**
- * Сайтын лого: улаан утасны бүхээг (энгийн, ерөнхий хэлбэр). Холбоос өөрөө нэртэй тул aria-hidden.
+ * Сайтын лого: цэнхэр утасны бүхээг (энгийн, ерөнхий хэлбэр). Холбоос өөрөө нэртэй тул aria-hidden.
+ * Өнгө нь --booth (цайвар #007AFF, харанхуй #0A84FF) тул сэдэвтэй хамт солигдоно.
  * Табын жижиг хувилбар нь app/icon.svg (16 px-д уншигдахаар хялбаршуулсан).
  */
 export function BrandMark({ className = "" }: { className?: string }) {
   return (
-    <svg className={`h-8 w-8 shrink-0 ${className}`} viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-      <rect x="5" y="27" width="22" height="3" rx="1" fill="#9b1c1c" />
-      <path d="M7 27.5V8.5C7 6.2 9.5 4.5 16 4.5S25 6.2 25 8.5V27.5Z" fill="#d62828" />
+    <svg className={`h-8 w-8 shrink-0 text-booth ${className}`} viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+      <rect x="5" y="27" width="22" height="3" rx="1" style={{ fill: BOOTH_SHADE }} />
+      <path d="M7 27.5V8.5C7 6.2 9.5 4.5 16 4.5S25 6.2 25 8.5V27.5Z" fill="currentColor" />
       <rect x="9" y="8" width="14" height="4" rx="1" fill="#fff6e5" />
-      <path d="M13.3 11c0-1.9 5.4-1.9 5.4 0" fill="none" stroke="#9b1c1c" strokeWidth="1.1" strokeLinecap="round" />
-      <rect x="12.3" y="10.3" width="2.2" height="1.1" rx=".5" fill="#9b1c1c" />
-      <rect x="17.5" y="10.3" width="2.2" height="1.1" rx=".5" fill="#9b1c1c" />
+      <path d="M13.3 11c0-1.9 5.4-1.9 5.4 0" fill="none" style={{ stroke: BOOTH_SHADE }} strokeWidth="1.1" strokeLinecap="round" />
+      <rect x="12.3" y="10.3" width="2.2" height="1.1" rx=".5" style={{ fill: BOOTH_SHADE }} />
+      <rect x="17.5" y="10.3" width="2.2" height="1.1" rx=".5" style={{ fill: BOOTH_SHADE }} />
       <g fill="#fff6e5">
         {[14, 17.4, 20.8].map((y) =>
           [10.5, 14.5, 18.5].map((x) => <rect key={`${x}-${y}`} x={x} y={y} width="3" height="2.6" rx=".4" />),

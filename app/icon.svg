@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
-  <path d="M2 15V4.5C2 2.8 4.5 1.5 8 1.5S14 2.8 14 4.5V15Z" fill="#d62828"/>
+  <style>.b{fill:#007aff}@media (prefers-color-scheme:dark){.b{fill:#0a84ff}}</style>
+  <path d="M2 15V4.5C2 2.8 4.5 1.5 8 1.5S14 2.8 14 4.5V15Z" class="b"/>
   <rect x="4" y="4" width="8" height="2" fill="#fff6e5"/>
   <g fill="#fff6e5"><rect x="4" y="7" width="3" height="3"/><rect x="9" y="7" width="3" height="3"/><rect x="4" y="11" width="3" height="3"/><rect x="9" y="11" width="3" height="3"/></g>
 </svg>
