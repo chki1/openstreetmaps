@@ -261,14 +261,14 @@ export default function OsmMap({ initialPoint, initialZoom, initialQuery }: Prop
           { lat: point.lat, lng: point.lng, title: point.name, subtitle: `${place.name}, жишээ өгөгдөл` },
           "click",
         ),
-      placeFocus: ({ bounds, minZoom, maxZoom }) => {
+      placeFocus: ({ bounds, minZoom, maxZoom, center }) => {
         const m = mapRef.current;
         if (!m) return;
         // Хүрээг багтаах томруулалт, minZoom..maxZoom-д хязгаарлана (бүлгийн хувьд яг задрах түвшин).
         const occlusion = compact ? sheet.occlusion : 0;
         const fit = m.getBoundsZoom(bounds, false, L.point(64, 64 + occlusion));
         const zoom = Math.min(Math.max(fit, minZoom), maxZoom);
-        flyToVisible(m, bounds.getCenter(), zoom, occlusion);
+        flyToVisible(m, center ?? bounds.getCenter(), zoom, occlusion);
       },
       userDotClick: (p) => selectPoint({ lat: p.lat, lng: p.lng, title: "Миний байршил" }, "click"),
       clear: clearSelection,
@@ -292,7 +292,11 @@ export default function OsmMap({ initialPoint, initialZoom, initialQuery }: Prop
       paddingBottomRight: [side, occlusion + 24],
       animate: false,
     });
-    instance.on("click", (e: L.LeafletMouseEvent) => handlers.current.mapClick(e.latlng.lat, e.latlng.lng));
+    instance.on("click", (e: L.LeafletMouseEvent) => {
+      // Сүлжээ нээлттэй бол газрын зураг дээр дарахад зөвхөн хураана.
+      if (pointsLayerRef.current?.collapseSpider()) return;
+      handlers.current.mapClick(e.latlng.lat, e.latlng.lng);
+    });
 
     mapRef.current = instance;
     applyBasemapRef.current = applyBasemap;

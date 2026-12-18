@@ -409,6 +409,11 @@
   }
 }
 
+/* Сүлжсэн овоолгын hub бүдэгрэнэ (хөдөлгөөн нь pointsLayer.ts-д, transition байхгүй). */
+.leaflet-container .osm-spider-hub .osm-rank__disc {
+  opacity: 0.35;
+}
+
 .leaflet-container .osm-rank:focus-visible {
   outline: none;
 }

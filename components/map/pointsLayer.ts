@@ -29,6 +29,8 @@ const UNGROUPED_ZOOM = 17;
 const PLACE_FOCUS_RANGE = 2;
 /** Дэлгэц дээр үүнээс ойр (px) байгаа цэгүүд нэг бүлэг болно. */
 const GROUP_RADIUS = 40;
+/** UNGROUPED_ZOOM-оос ойроос бараг нэг цэг дээр давхарсан цэгүүдийг (px) нэг овоолго болгоно. */
+const STACK_RADIUS = 10;
 
 /** Тойргийн диаметр (px) шат бүрээр, хүрээ ба нарийн шугамыг оруулаад. Өнгөөс гадна хэмжээ ч ялгана. */
 const BUBBLE_SIZES = [30, 33, 36, 40, 44, 48] as const;
@@ -59,10 +61,12 @@ const MOTION = {
   maxMarkers: 300,
   /** Үүнээс олон түвшин үсэрвэл хөдөлгөөнгүй. */
   maxZoomStep: 2,
-  split: { duration: 300, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
-  splitParent: { duration: 200, easing: "ease-out" },
-  merge: { duration: 240, easing: "cubic-bezier(0.4, 0, 0.2, 1)" },
-  mergeParent: { duration: 200, delay: 140, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+  split: { duration: 360, easing: "cubic-bezier(0.32, 0.72, 0, 1)" },
+  splitParent: { duration: 200, easing: "cubic-bezier(0.32, 0.72, 0, 1)" },
+  merge: { duration: 320, easing: "cubic-bezier(0.32, 0.72, 0, 1)" },
+  mergeParent: { duration: 200, delay: 140, easing: "cubic-bezier(0.32, 0.72, 0, 1)" },
+  /** Давхарласан цэгүүдийг сүлжих (spiderfy) хөдөлгөөн. */
+  spider: { duration: 360, easing: "cubic-bezier(0.32, 0.72, 0, 1)" },
   /** prefers-reduced-motion: reduce үед зөвхөн шинэ marker богино хугацаанд тодорно. */
   fade: { duration: 120, easing: "linear" },
 } as const;
@@ -78,10 +82,16 @@ const FOCUS_MIN_ZOOM: Readonly<Record<FictionalPlaceKind, number>> = {
 };
 
 /** Тойрог дээр дарахад очих хэсэг: bounds-ийг багтаах томруулалтыг minZoom..maxZoom-д хязгаарлана. */
-export type FocusTarget = { bounds: L.LatLngBounds; minZoom: number; maxZoom: number };
+/**
+ * Тойрог дээр дарахад очих газар. center: нэртэй газрын өөрийн төв (аймгийн төв, нийслэлд Сүхбаатарын
+ * талбай, дүүргийн нэрийн цэг). Байхгүй бол (нэргүй цэгийн бүлэг) bounds-ийн төв рүү очно.
+ */
+export type FocusTarget = { bounds: L.LatLngBounds; minZoom: number; maxZoom: number; center?: L.LatLng };
 
 export type PointsLayer = {
   setVisible(visible: boolean): void;
+  /** Нээлттэй сүлжээг хураана; хураасан бол true (газрын зургийн click-ийг залгина). */
+  collapseSpider(): boolean;
   remove(): void;
 };
 
@@ -101,6 +111,8 @@ type Circle = {
   lift: number;
   /** Энэ тойрогт орсон цэгүүд: томруулалт хооронд эцэг/хүүхэд тойргийг олоход. */
   members: readonly FictionalPoint[];
+  /** Хамгийн ойрын томруулалтад давхарсан цэгүүдийн овоолго: дарахад ойртохгүй, сүлжинэ. */
+  stack?: boolean;
   /** Дарах үед л тооцно (бүлгийн задрах түвшинг олоход бусад томруулалтын бүлэглэлт хэрэгтэй). */
   focus: () => FocusTarget;
 };
@@ -210,7 +222,13 @@ function spreadDiscs(discs: Disc[]): void {
 function placeTarget(place: FictionalPlace): FocusTarget {
   const b = place.bounds;
   const minZoom = FOCUS_MIN_ZOOM[place.kind];
-  return { bounds: L.latLngBounds([b.south, b.west], [b.north, b.east]), minZoom, maxZoom: minZoom + PLACE_FOCUS_RANGE };
+  return {
+    bounds: L.latLngBounds([b.south, b.west], [b.north, b.east]),
+    minZoom,
+    maxZoom: minZoom + PLACE_FOCUS_RANGE,
+    // Цэгүүдийн хүрээний төв биш: алс дүүрэг/хөдөөний цэгүүд түүнийг хазайлгадаг (жишээ нь нийслэл Налайх руу).
+    center: L.latLng(place.anchor.lat, place.anchor.lng),
+  };
 }
 
 /**
@@ -234,6 +252,12 @@ export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
   const groupings = new Map<number, Grouping>();
   const frames = new Map<number, Frame>();
   let visible = false;
+  /** Тойрог дарсны дараа очих газар хүрэхэд задрах хөдөлгөөний эх (тойргийн төв ба доторх цэгүүд). */
+  let pendingSplit: { members: Set<string>; at: L.LatLng; expires: number } | null = null;
+  /** Нээлттэй сүлжээ: hub (овоолгын тойрог), legs (сүлжсэн цэгүүд ба төвөөс хазайлт). */
+  let spider: { key: string; hub: L.Marker; legs: { marker: L.Marker; offset: L.Point }[]; busy: boolean } | null = null;
+
+  const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /** Нийслэлийн цэгүүд нь түүний дүүргүүдийнх. */
   function placeMembers(place: FictionalPlace): FictionalPoint[] {
@@ -263,6 +287,7 @@ export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
       count: points.length,
       lift: 0,
       members: points,
+      stack: zoom >= UNGROUPED_ZOOM,
       // Бүлэг яг задрах түвшинд очно (supercluster-ийн getClusterExpansionZoom шиг): дутуу ч, хэт ч ойртохгүй.
       focus: () => {
         const z = expansionZoom(points, zoom);
@@ -273,7 +298,7 @@ export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
 
   /**
    * Цэгүүдийг дэлгэцийн px-ээр бүлэглэнэ (дэлхийн px координат, тухайн томруулалтад): бүлэглээгүй дараагийн
-   * цэгийг аваад, түүнээс GROUP_RADIUS дотор байгаа бүлэглээгүй бүх цэгийг нэгтгэж, дунджид нь тавина.
+   * цэгийг аваад, түүнээс радиус (GROUP_RADIUS, ойроос STACK_RADIUS) дотор байгаа бүлэглээгүй бүх цэгийг нэгтгэж, дунджид нь тавина.
    */
   function groupingAt(zoom: number): Grouping {
     const cached = groupings.get(zoom);
@@ -283,30 +308,28 @@ export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
     for (const place of FICTIONAL_PLACES) {
       if (showsPoints(place, zoom)) points.push(...(pointsByPlace.get(place.id) ?? []));
     }
+    // Ойроос бүлэглэлт байхгүй, зөвхөн яг давхарсан цэгүүд овоолго болно (STACK_RADIUS).
+    const radius = zoom >= UNGROUPED_ZOOM ? STACK_RADIUS : GROUP_RADIUS;
     const groups: PointGroup[] = [];
-    if (zoom >= UNGROUPED_ZOOM) {
-      for (const p of points) groups.push({ members: [p], at: L.latLng(p.lat, p.lng) });
-    } else {
-      const xy = points.map((p) => map.project([p.lat, p.lng], zoom));
-      const grid = buildGrid(xy, GROUP_RADIUS);
-      const taken = new Uint8Array(points.length);
-      points.forEach((seed, i) => {
-        if (taken[i]) return;
-        taken[i] = 1;
-        const idx = [i];
-        for (const j of neighbours(grid, xy[i].x, xy[i].y, GROUP_RADIUS)) {
-          if (taken[j] || xy[i].distanceTo(xy[j]) > GROUP_RADIUS) continue;
-          taken[j] = 1;
-          idx.push(j);
-        }
-        if (idx.length === 1) {
-          groups.push({ members: [seed], at: L.latLng(seed.lat, seed.lng) });
-          return;
-        }
-        const sum = idx.reduce((acc, k) => acc.add(xy[k]), L.point(0, 0));
-        groups.push({ members: idx.map((k) => points[k]), at: map.unproject(sum.divideBy(idx.length), zoom) });
-      });
-    }
+    const xy = points.map((p) => map.project([p.lat, p.lng], zoom));
+    const grid = buildGrid(xy, radius);
+    const taken = new Uint8Array(points.length);
+    points.forEach((seed, i) => {
+      if (taken[i]) return;
+      taken[i] = 1;
+      const idx = [i];
+      for (const j of neighbours(grid, xy[i].x, xy[i].y, radius)) {
+        if (taken[j] || xy[i].distanceTo(xy[j]) > radius) continue;
+        taken[j] = 1;
+        idx.push(j);
+      }
+      if (idx.length === 1) {
+        groups.push({ members: [seed], at: L.latLng(seed.lat, seed.lng) });
+        return;
+      }
+      const sum = idx.reduce((acc, k) => acc.add(xy[k]), L.point(0, 0));
+      groups.push({ members: idx.map((k) => points[k]), at: map.unproject(sum.divideBy(idx.length), zoom) });
+    });
 
     const groupOf = new Map<string, number>();
     groups.forEach((g, gi) => g.members.forEach((p) => groupOf.set(p.id, gi)));
@@ -371,31 +394,42 @@ export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
     const size = circleSize(circle.count);
     const count = formatCount(circle.count);
     const label = `${circle.name}: ${count} жишээ цэг`;
-    const open = () => on.circleClick(circle.focus());
-    return activateOnKey(
-      L.marker(at, {
-        icon: L.divIcon({
-          className: `osm-rank osm-rank--${step}`,
-          // Тоо нь aria-hidden: товчны нэр title-аас ("<газар>: N жишээ цэг") ирнэ.
-          html: `<span class="osm-rank__disc" style="${rankStyle(step)}" aria-hidden="true">${count}</span>`,
-          iconSize: [size, size],
-          iconAnchor: [size / 2, size / 2 + circle.lift],
-          tooltipAnchor: [0, -(size / 2 + circle.lift + 2)],
-        }),
-        title: label,
-        alt: label,
-        keyboard: true,
-        riseOnHover: true,
-        zIndexOffset: 100 + step,
+    const open = () => {
+      // Овоолго: ойртуулахгүй, цэгүүдийг сүлжинэ.
+      if (circle.stack) {
+        toggleSpider(circle, marker);
+        return;
+      }
+      // Очсоны дараа доторх цэгүүд энэ тойргийн төвөөс задрана.
+      pendingSplit = {
+        members: new Set(circle.members.map((p) => p.id)),
+        at: marker.getLatLng(),
+        expires: performance.now() + 2500,
+      };
+      on.circleClick(circle.focus());
+    };
+    const marker: L.Marker = L.marker(at, {
+      icon: L.divIcon({
+        className: `osm-rank osm-rank--${step}`,
+        // Тоо нь aria-hidden: товчны нэр title-аас ("<газар>: N жишээ цэг") ирнэ.
+        html: `<span class="osm-rank__disc" style="${rankStyle(step)}" aria-hidden="true">${count}</span>`,
+        iconSize: [size, size],
+        iconAnchor: [size / 2, size / 2 + circle.lift],
+        tooltipAnchor: [0, -(size / 2 + circle.lift + 2)],
+      }),
+      title: label,
+      alt: label,
+      keyboard: true,
+      riseOnHover: true,
+      zIndexOffset: 100 + step,
+    })
+      .bindTooltip(`<strong>${circle.name}</strong><span>${count} жишээ цэг</span>`, {
+        direction: "top",
+        className: "osm-tip",
+        opacity: 1,
       })
-        .bindTooltip(`<strong>${circle.name}</strong><span>${count} жишээ цэг</span>`, {
-          direction: "top",
-          className: "osm-tip",
-          opacity: 1,
-        })
-        .on("click", open),
-      open,
-    );
+      .on("click", open);
+    return activateOnKey(marker, open);
   }
 
   function pointMarker(point: FictionalPoint, place: FictionalPlace): L.Marker {
@@ -435,6 +469,7 @@ export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
 
   /** Явагдаж буй хөдөлгөөнийг зогсоож, үлдсэн хуучин marker-уудыг шууд устгана. */
   function stopMotion() {
+    closeSpider(false);
     for (const animation of running) animation.cancel();
     running.clear();
     for (const ghost of ghosts) group.removeLayer(ghost);
@@ -501,6 +536,99 @@ export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
     group.removeLayer(marker);
   }
 
+  /** Сүлжих байрлал (Leaflet.markercluster-ийн томьёо): цөөн бол тойрог, олон бол мушгиа. */
+  function spiderOffsets(n: number): L.Point[] {
+    const out: L.Point[] = [];
+    if (n <= 9) {
+      const leg = Math.max(30, (n * 30) / (2 * Math.PI));
+      for (let i = 0; i < n; i++) {
+        const angle = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+        out.push(L.point(leg * Math.cos(angle), leg * Math.sin(angle)));
+      }
+      return out;
+    }
+    let leg = 11;
+    let angle = 0;
+    for (let i = 0; i < n; i++) {
+      angle += 28 / leg + i * 0.0005;
+      out.push(L.point(leg * Math.cos(angle), leg * Math.sin(angle)));
+      leg += (2 * Math.PI * 5) / angle;
+    }
+    return out;
+  }
+
+  function openSpider(circle: Circle, hub: L.Marker) {
+    closeSpider(false);
+    const center = map.latLngToLayerPoint(hub.getLatLng());
+    const offsets = spiderOffsets(circle.members.length);
+    const hubEl = hub.getElement();
+    const state = { key: circle.key, hub, legs: [] as { marker: L.Marker; offset: L.Point }[], busy: true };
+    spider = state;
+    const animate = !reducedMotion();
+    hubEl?.classList.add("osm-spider-hub");
+    if (animate) play(hub, [{ opacity: 1 }, { opacity: 0.35 }], { ...MOTION.spider, fill: "backwards" });
+
+    let pending = 0;
+    circle.members.forEach((point, i) => {
+      const place = placeById.get(point.placeId);
+      if (!place) return;
+      const offset = offsets[i];
+      const marker = pointMarker(point, place);
+      marker.setLatLng(map.layerPointToLatLng(center.add(offset)));
+      marker.setZIndexOffset(1000);
+      group.addLayer(marker);
+      state.legs.push({ marker, offset });
+      if (!animate) return;
+      pending++;
+      play(
+        marker,
+        [
+          { transform: `translate(${-offset.x}px, ${-offset.y}px) scale(0.3)`, opacity: 0 },
+          { transform: "translate(0px, 0px) scale(1)", opacity: 1 },
+        ],
+        { ...MOTION.spider, delay: Math.min(i * 12, 120), fill: "backwards" },
+        () => {
+          if (--pending === 0) state.busy = false;
+        },
+      );
+    });
+    if (pending === 0) state.busy = false;
+  }
+
+  /** Сүлжээг хураана; хураасан бол true. animated=false бол шууд. */
+  function closeSpider(animated: boolean): boolean {
+    const current = spider;
+    if (!current) return false;
+    spider = null;
+    const hubEl = current.hub.getElement();
+    hubEl?.classList.remove("osm-spider-hub");
+    // Нээгдэж байх үед хураавал үсрэлт гаргахгүйн тулд шууд хураана.
+    if (!animated || current.busy || reducedMotion()) {
+      for (const { marker } of current.legs) group.removeLayer(marker);
+      return true;
+    }
+    play(current.hub, [{ opacity: 0.35 }, { opacity: 1 }], MOTION.spider);
+    for (const { marker, offset } of current.legs) {
+      retire(marker);
+      play(
+        marker,
+        [
+          { transform: "translate(0px, 0px) scale(1)", opacity: 1 },
+          { transform: `translate(${-offset.x}px, ${-offset.y}px) scale(0.3)`, opacity: 0 },
+        ],
+        { ...MOTION.spider, fill: "forwards" },
+        () => dismiss(marker),
+      );
+    }
+    return true;
+  }
+
+  function toggleSpider(circle: Circle, hub: L.Marker) {
+    if (spider?.busy) return;
+    if (spider?.key === circle.key) closeSpider(true);
+    else openSpider(circle, hub);
+  }
+
   /**
    * Томруулалт өөрчлөгдөхөд: ойртуулахад шинэ тойрог/цэг эцэг тойргийн байрнаас гарч ирж, эцэг нь багасан
    * алга болно; холдуулахад эсрэгээр. Хэт олон marker эсвэл том үсрэлтэд хөдөлгөөнгүй.
@@ -511,9 +639,12 @@ export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
     added: readonly [string, L.Marker][],
     removed: readonly [string, L.Marker][],
   ): boolean {
-    if (Math.abs(to - from) > MOTION.maxZoomStep) return false;
+    // Тойрог дарсны дараах очилт: том үсрэлт ч гэсэн тэр тойргоос задрах хөдөлгөөн гарна.
+    const focus = pendingSplit && pendingSplit.expires > performance.now() && to > from ? pendingSplit : null;
+    const bigStep = Math.abs(to - from) > MOTION.maxZoomStep;
+    if (bigStep && !focus) return false;
     if (added.length + removed.length > MOTION.maxMarkers) return false;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (reducedMotion()) {
       for (const [, marker] of added) play(marker, [{ opacity: 0 }, { opacity: 1 }], MOTION.fade);
       return false;
     }
@@ -524,7 +655,20 @@ export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
     for (const [key, marker] of added) {
       const spot = newFrame.spots.get(key);
       if (!spot) continue;
-      if (zoomingIn) {
+      if (zoomingIn && focus && spot.members.every((p) => focus.members.has(p.id))) {
+        // Дарсан тойргийн төвөөс гарна.
+        const d = map.latLngToLayerPoint(focus.at).subtract(centerPx(spot));
+        play(
+          marker,
+          [
+            { transform: `translate(${d.x}px, ${d.y}px) scale(0.3)`, opacity: 0 },
+            { transform: "translate(0px, 0px) scale(1)", opacity: 1 },
+          ],
+          MOTION.split,
+        );
+      } else if (zoomingIn && focus && bigStep) {
+        play(marker, [{ opacity: 0 }, { opacity: 1 }], MOTION.fade);
+      } else if (zoomingIn) {
         const start = offsetTo(spot, partnerSpot(spot.members, oldFrame));
         play(
           marker,
@@ -613,8 +757,12 @@ export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
       removed.push([key, marker]);
     }
 
+    // Сүлжсэн овоолгын hub алга болбол сүлжээг шууд хураана.
+    if (spider && !wanted.has(spider.key)) closeSpider(false);
+
     const animated = zoomed && previousZoom !== null && animateZoom(previousZoom, zoom, added, removed);
     if (!animated) for (const [, marker] of removed) group.removeLayer(marker);
+    if (zoomed || (pendingSplit && pendingSplit.expires <= performance.now())) pendingSplit = null;
   }
 
   function setVisible(next: boolean) {
@@ -624,7 +772,9 @@ export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
       sync();
       return;
     }
+    closeSpider(false);
     stopMotion();
+    pendingSplit = null;
     lastZoom = null;
     group.clearLayers();
     rendered.clear();
@@ -636,6 +786,7 @@ export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
 
   return {
     setVisible,
+    collapseSpider: () => closeSpider(true),
     remove: () => {
       map.off("zoomend moveend", sync);
       map.off("zoomstart", stopMotion);
