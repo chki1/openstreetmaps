@@ -1,5 +1,10 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Features
+
+- Fictional points map (`/map`): numbered circles per aimag, capital and district, coloured and sized by point count; zooming in splits them into nearby-point groups and single dots.
+- Split and merge animation: on zoom in, circles split and their children move out from the parent's position; on zoom out they merge back. Pans never animate, and with reduced motion there is only a short fade.
+
 ## Getting Started
 
 First, run the development server:

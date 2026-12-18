@@ -444,3 +444,11 @@
     0 0 0 2px var(--rank-ring),
     0 0 0 3px color-mix(in srgb, var(--ink) 35%, transparent);
 }
+
+/*
+ * Томруулахад задарч/нэгдэж алга болж буй хуучин тойрог, цэг (pointsLayer.ts-ийн хөдөлгөөн): дарагдахгүй,
+ * доорх шинэ marker-ыг халхлахгүй. Хөдөлгөөн өөрөө JS-ийн Web Animations API-гаар, зөвхөн transform, opacity.
+ */
+.leaflet-container .osm-ghost {
+  pointer-events: none;
+}

@@ -50,6 +50,23 @@ const POINT_ICON = L.divIcon({
   iconAnchor: [POINT_HIT / 2, POINT_HIT / 2],
   tooltipAnchor: [0, -8],
 });
+/**
+ * Томруулахад тойрог задрах / нэгдэх хөдөлгөөн. Зөвхөн дотор талын span-ийн transform, opacity-г
+ * хөдөлгөнө: Leaflet marker-ын өөрийн transform-оор байрлалаа тогтоодог.
+ */
+const MOTION = {
+  /** Нэг дор үүнээс олон marker өөрчлөгдвөл хөдөлгөөнгүй. */
+  maxMarkers: 300,
+  /** Үүнээс олон түвшин үсэрвэл хөдөлгөөнгүй. */
+  maxZoomStep: 2,
+  split: { duration: 300, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+  splitParent: { duration: 200, easing: "ease-out" },
+  merge: { duration: 240, easing: "cubic-bezier(0.4, 0, 0.2, 1)" },
+  mergeParent: { duration: 200, delay: 140, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+  /** prefers-reduced-motion: reduce үед зөвхөн шинэ marker богино хугацаанд тодорно. */
+  fade: { duration: 120, easing: "linear" },
+} as const;
+
 /** Цэгүүдийг дэлгэцээс бага зэрэг илүү хүрээнд зурна (чирэхэд ирмэг хоосон харагдахгүй). */
 const VIEW_PAD = 0.3;
 
@@ -82,6 +99,8 @@ type Circle = {
   count: number;
   /** Тойргийн төв нь anchor-оос хэдэн px дээр байх (дүүргийн нэрийг халхлахгүй). */
   lift: number;
+  /** Энэ тойрогт орсон цэгүүд: томруулалт хооронд эцэг/хүүхэд тойргийг олоход. */
+  members: readonly FictionalPoint[];
   /** Дарах үед л тооцно (бүлгийн задрах түвшинг олоход бусад томруулалтын бүлэглэлт хэрэгтэй). */
   focus: () => FocusTarget;
 };
@@ -91,8 +110,20 @@ type PointGroup = { members: FictionalPoint[]; at: L.LatLng };
 /** Нэг томруулалтын бүлэглэлт: бүлгүүд ба цэг бүр аль бүлэгт (индекс) орсон. */
 type Grouping = { groups: PointGroup[]; groupOf: Map<string, number> };
 
-/** Нэг томруулалтын зураглал: тойргууд (түлхсэн байрлалтай) ба ганц цэгүүд. */
-type Frame = { circles: Circle[]; positions: Map<string, L.LatLng>; singles: FictionalPoint[] };
+/** Нэг marker-ын харагдах төв ба доторх цэгүүд (хөдөлгөөнд). */
+type Spot = { at: L.LatLng; lift: number; members: readonly FictionalPoint[] };
+
+/**
+ * Нэг томруулалтын зураглал: тойргууд (түлхсэн байрлалтай) ба ганц цэгүүд. owner нь цэг бүрийг аль marker
+ * харуулж байгааг (түлхүүр), spots нь marker бүрийн байрлалыг хадгална.
+ */
+type Frame = {
+  circles: Circle[];
+  positions: Map<string, L.LatLng>;
+  singles: FictionalPoint[];
+  owner: Map<string, string>;
+  spots: Map<string, Spot>;
+};
 
 type Disc = { x: number; y: number; r: number };
 
@@ -204,6 +235,12 @@ export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
   const frames = new Map<number, Frame>();
   let visible = false;
 
+  /** Нийслэлийн цэгүүд нь түүний дүүргүүдийнх. */
+  function placeMembers(place: FictionalPlace): FictionalPoint[] {
+    if (place.kind !== "capital") return pointsByPlace.get(place.id) ?? [];
+    return FICTIONAL_PLACES.filter((p) => p.parentId === place.id).flatMap((p) => pointsByPlace.get(p.id) ?? []);
+  }
+
   function placeCircle(place: FictionalPlace): Circle {
     const size = circleSize(place.count);
     return {
@@ -212,6 +249,7 @@ export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
       anchor: L.latLng(place.anchor.lat, place.anchor.lng),
       count: place.count,
       lift: place.kind === "district" ? DISTRICT_LIFT + size / 2 : 0,
+      members: placeMembers(place),
       focus: () => placeTarget(place),
     };
   }
@@ -224,6 +262,7 @@ export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
       anchor: at,
       count: points.length,
       lift: 0,
+      members: points,
       // Бүлэг яг задрах түвшинд очно (supercluster-ийн getClusterExpansionZoom шиг): дутуу ч, хэт ч ойртохгүй.
       focus: () => {
         const z = expansionZoom(points, zoom);
@@ -313,7 +352,16 @@ export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
       if (members.length === 1) singles.push(members[0]);
       else circles.push(groupCircle(members, at, zoom));
     }
-    const frame = { circles, positions: layoutCircles(circles, zoom), singles };
+    const positions = layoutCircles(circles, zoom);
+    const owner = new Map<string, string>();
+    const spots = new Map<string, Spot>();
+    const addSpot = (key: string, spot: Spot) => {
+      spots.set(key, spot);
+      for (const p of spot.members) owner.set(p.id, key);
+    };
+    for (const c of circles) addSpot(c.key, { at: positions.get(c.key) ?? c.anchor, lift: c.lift, members: c.members });
+    for (const p of singles) addSpot(`p:${p.id}`, { at: L.latLng(p.lat, p.lng), lift: 0, members: [p] });
+    const frame = { circles, positions, singles, owner, spots };
     frames.set(zoom, frame);
     return frame;
   }
@@ -365,22 +413,177 @@ export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
       .on("click", () => on.pointClick(point, place));
   }
 
-  function show(key: string, at: L.LatLng, create: () => L.Marker) {
+  /** Шинээр нэмсэн marker-ыг буцаана (байсан бол null). */
+  function show(key: string, at: L.LatLng, create: () => L.Marker): L.Marker | null {
     const existing = rendered.get(key);
     if (existing) {
       // Байгаа marker-ыг хадгална: Tab-аар сонгосон тойргийн focus алдагдахгүй.
       if (!existing.getLatLng().equals(at)) existing.setLatLng(at);
-      return;
+      return null;
     }
     const marker = create();
     rendered.set(key, marker);
     group.addLayer(marker);
+    return marker;
+  }
+
+  /** Өмнөх sync-ийн томруулалт: зөвхөн томруулалт өөрчлөгдөхөд хөдөлгөөн гарна (чирэхэд биш). */
+  let lastZoom: number | null = null;
+  const running = new Set<Animation>();
+  /** Задарч/нэгдэж алга болж буй хуучин marker-ууд: дарагдахгүй, хөдөлгөөн дуусахад устана. */
+  const ghosts = new Set<L.Marker>();
+
+  /** Явагдаж буй хөдөлгөөнийг зогсоож, үлдсэн хуучин marker-уудыг шууд устгана. */
+  function stopMotion() {
+    for (const animation of running) animation.cancel();
+    running.clear();
+    for (const ghost of ghosts) group.removeLayer(ghost);
+    ghosts.clear();
+  }
+
+  function play(marker: L.Marker, keyframes: Keyframe[], timing: KeyframeAnimationOptions, onDone?: () => void) {
+    const inner = marker.getElement()?.firstElementChild;
+    if (!(inner instanceof HTMLElement) || typeof inner.animate !== "function") {
+      onDone?.();
+      return;
+    }
+    const animation = inner.animate(keyframes, timing);
+    running.add(animation);
+    animation.finished
+      .then(() => {
+        running.delete(animation);
+        onDone?.();
+      })
+      // cancel() хийхэд finished reject болно: stopMotion бүгдийг цэвэрлэсэн.
+      .catch(() => running.delete(animation));
+  }
+
+  /** Тойргийн харагдах төв (одоогийн томруулалтын layer px). */
+  function centerPx(spot: Spot): L.Point {
+    return map.latLngToLayerPoint(spot.at).subtract([0, spot.lift]);
+  }
+
+  /** members-ийн ихэнхийг frame дээр харуулж буй marker-ын байрлал (томруулалт хоорондын эцэг/хүүхэд). */
+  function partnerSpot(members: readonly FictionalPoint[], frame: Frame): Spot | undefined {
+    const votes = new Map<string, number>();
+    let best: string | undefined;
+    let bestVotes = 0;
+    for (const p of members) {
+      const key = frame.owner.get(p.id);
+      if (!key) continue;
+      const n = (votes.get(key) ?? 0) + 1;
+      votes.set(key, n);
+      if (n > bestVotes) {
+        best = key;
+        bestVotes = n;
+      }
+    }
+    return best === undefined ? undefined : frame.spots.get(best);
+  }
+
+  function offsetTo(from: Spot, to: Spot | undefined): string {
+    if (!to) return "translate(0px, 0px)";
+    const d = centerPx(to).subtract(centerPx(from));
+    return `translate(${d.x}px, ${d.y}px)`;
+  }
+
+  function retire(marker: L.Marker) {
+    marker.closeTooltip();
+    const el = marker.getElement();
+    el?.classList.add("osm-ghost");
+    el?.setAttribute("aria-hidden", "true");
+    el?.setAttribute("tabindex", "-1");
+    ghosts.add(marker);
+  }
+
+  function dismiss(marker: L.Marker) {
+    if (!ghosts.delete(marker)) return;
+    group.removeLayer(marker);
+  }
+
+  /**
+   * Томруулалт өөрчлөгдөхөд: ойртуулахад шинэ тойрог/цэг эцэг тойргийн байрнаас гарч ирж, эцэг нь багасан
+   * алга болно; холдуулахад эсрэгээр. Хэт олон marker эсвэл том үсрэлтэд хөдөлгөөнгүй.
+   */
+  function animateZoom(
+    from: number,
+    to: number,
+    added: readonly [string, L.Marker][],
+    removed: readonly [string, L.Marker][],
+  ): boolean {
+    if (Math.abs(to - from) > MOTION.maxZoomStep) return false;
+    if (added.length + removed.length > MOTION.maxMarkers) return false;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      for (const [, marker] of added) play(marker, [{ opacity: 0 }, { opacity: 1 }], MOTION.fade);
+      return false;
+    }
+    const oldFrame = frameFor(from);
+    const newFrame = frameFor(to);
+    const zoomingIn = to > from;
+
+    for (const [key, marker] of added) {
+      const spot = newFrame.spots.get(key);
+      if (!spot) continue;
+      if (zoomingIn) {
+        const start = offsetTo(spot, partnerSpot(spot.members, oldFrame));
+        play(
+          marker,
+          [
+            { transform: `${start} scale(0.3)`, opacity: 0 },
+            { transform: "translate(0px, 0px) scale(1)", opacity: 1 },
+          ],
+          MOTION.split,
+        );
+      } else {
+        play(
+          marker,
+          [
+            { transform: "scale(0.6)", opacity: 0 },
+            { transform: "scale(1)", opacity: 1 },
+          ],
+          { ...MOTION.mergeParent, fill: "backwards" },
+        );
+      }
+    }
+
+    for (const [key, marker] of removed) {
+      retire(marker);
+      const spot = oldFrame.spots.get(key);
+      if (zoomingIn || !spot) {
+        play(
+          marker,
+          [
+            { transform: "scale(1)", opacity: 1 },
+            { transform: "scale(0.6)", opacity: 0 },
+          ],
+          { ...MOTION.splitParent, fill: "forwards" },
+          () => dismiss(marker),
+        );
+      } else {
+        const end = offsetTo(spot, partnerSpot(spot.members, newFrame));
+        play(
+          marker,
+          [
+            { transform: "translate(0px, 0px) scale(1)", opacity: 1 },
+            { transform: `${end} scale(0.4)`, opacity: 0 },
+          ],
+          { ...MOTION.merge, fill: "forwards" },
+          () => dismiss(marker),
+        );
+      }
+    }
+    return true;
   }
 
   function sync() {
     if (!visible) return;
     const zoom = map.getZoom();
+    const previousZoom = lastZoom;
+    lastZoom = zoom;
+    const zoomed = previousZoom !== null && previousZoom !== zoom;
+    if (zoomed) stopMotion();
     const frame = frameFor(zoom);
+    const added: [string, L.Marker][] = [];
     const view = map.getBounds().pad(VIEW_PAD);
     const wanted = new Set<string>();
 
@@ -388,7 +591,8 @@ export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
       const at = frame.positions.get(circle.key) ?? circle.anchor;
       if (!view.contains(at)) continue;
       wanted.add(circle.key);
-      show(circle.key, at, () => circleMarker(circle, at));
+      const created = show(circle.key, at, () => circleMarker(circle, at));
+      if (created) added.push([circle.key, created]);
     }
 
     for (const point of frame.singles) {
@@ -396,16 +600,21 @@ export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
       if (!place || !view.contains([point.lat, point.lng])) continue;
       const key = `p:${point.id}`;
       wanted.add(key);
-      show(key, L.latLng(point.lat, point.lng), () => pointMarker(point, place));
+      const created = show(key, L.latLng(point.lat, point.lng), () => pointMarker(point, place));
+      if (created) added.push([key, created]);
     }
 
+    const removed: [string, L.Marker][] = [];
     for (const [key, marker] of rendered) {
       if (wanted.has(key)) continue;
       // Enter-ээр нээсэн тойрог задарч устахад focus <body> руу унахгүй, газрын зураг дээр үлдэнэ.
       if (marker.getElement()?.contains(document.activeElement)) map.getContainer().focus({ preventScroll: true });
-      group.removeLayer(marker);
       rendered.delete(key);
+      removed.push([key, marker]);
     }
+
+    const animated = zoomed && previousZoom !== null && animateZoom(previousZoom, zoom, added, removed);
+    if (!animated) for (const [, marker] of removed) group.removeLayer(marker);
   }
 
   function setVisible(next: boolean) {
@@ -415,16 +624,21 @@ export function addPointsLayer(map: L.Map, on: PointsLayerEvents): PointsLayer {
       sync();
       return;
     }
+    stopMotion();
+    lastZoom = null;
     group.clearLayers();
     rendered.clear();
   }
 
   map.on("zoomend moveend", sync);
+  // Шинэ томруулалт эхлэхэд өмнөх хөдөлгөөнийг цэвэрлэнэ: Leaflet-ийн томруулах хөдөлгөөний үеэр хуучин marker үлдэхгүй.
+  map.on("zoomstart", stopMotion);
 
   return {
     setVisible,
     remove: () => {
       map.off("zoomend moveend", sync);
+      map.off("zoomstart", stopMotion);
       setVisible(false);
       group.remove();
     },
