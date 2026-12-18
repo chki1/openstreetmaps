@@ -129,6 +129,22 @@
     mask-image: radial-gradient(ellipse 80% 90% at 75% 30%, #000 30%, transparent 85%);
 }
 
+/* Дээд хэсгийн дэлхийн зураг маш удаан томорч, бага зэрэг шилжинэ (зөвхөн transform). */
+@media (prefers-reduced-motion: no-preference) {
+    .hero-drift {
+        animation: hero-drift 40s ease-in-out infinite alternate;
+    }
+}
+
+@keyframes hero-drift {
+    from {
+        transform: scale(1.04) translate3d(0, 0, 0);
+    }
+    to {
+        transform: scale(1.09) translate3d(-1.5%, 1%, 0);
+    }
+}
+
 
 @media (prefers-reduced-motion: reduce) {
     *,

@@ -1,6 +1,8 @@
+import Image from "next/image";
 import Link from "next/link";
 import { IconMap, IconSearch } from "../components/ui/icons";
 import { UB_DISTRICTS } from "../lib/geo/ub-districts";
+import earthAtNight from "../public/hero/earth-asia-night.webp";
 
 export const metadata = { title: "Нүүр хуудас" };
 
@@ -9,6 +11,13 @@ const HERO_FACTS = [
   ["1", "нийслэл"],
   ["9", "дүүрэг"],
 ] as const;
+
+/**
+ * Дээд хэсгийн дэвсгэр: Азийн шөнийн гэрэл (NASA Earth Observatory, Black Marble 2016, Suomi NPP VIIRS; АНУ-д
+ * зохиогчийн эрхгүй). Монгол зургийн ~55% / 33%-д байгаа тул утсан дээр ч харагдахаар object-position-оор барина.
+ */
+const HERO_BLUR =
+  "data:image/webp;base64,UklGRj4AAABXRUJQVlA4IDIAAACwAQCdASoQAAcAA4BaJZwAAsf1h9kAAP731uYN0nW/3AftC5dpOHbz5Cat+PmTBT3oAA==";
 
 /** Дүүргийн нэрийн цэгт ийм томруулалтаар газрын зургийг нээнэ (дүүрэг бүтнээрээ харагдана). */
 const DISTRICT_ZOOM = 11;
@@ -57,7 +66,22 @@ function Districts() {
 function Hero() {
   return (
     <section className="relative isolate overflow-hidden border-b border-line bg-night text-white">
-      <div className="graticule absolute inset-0 -z-10" aria-hidden="true" />
+      <div className="absolute inset-0 -z-10 overflow-hidden" aria-hidden="true">
+        <Image
+          src={earthAtNight}
+          alt=""
+          fill
+          preload
+          sizes="100vw"
+          placeholder="blur"
+          blurDataURL={HERO_BLUR}
+          className="hero-drift object-cover object-[55%_33%]"
+        />
+        {/* Текст зүүн талд тул зүүн тал илүү бараан: цагаан бичиг 4.5:1-ээс дээш тодосголтой үлдэнэ. */}
+        <div className="absolute inset-0 bg-linear-to-r from-black/85 via-black/70 to-black/45 lg:via-black/55 lg:to-black/0" />
+        <div className="absolute inset-0 bg-linear-to-t from-black/45 to-transparent" />
+        <div className="graticule absolute inset-0 opacity-60" />
+      </div>
       <div className="mx-auto max-w-6xl px-4 pt-12 pb-14 sm:px-6 sm:pt-16 sm:pb-16">
         <div className="max-w-2xl">
           <h1 className="font-display text-[clamp(2rem,5vw,3.1rem)] leading-[1.1] font-medium tracking-[-0.015em] text-balance">

@@ -5,6 +5,10 @@ const nextConfig: NextConfig = {
   experimental: {
     agentFeedback: true,
   },
+  // Дээд хэсгийн зургийг AVIF-ээр (дэмждэггүй хөтөчид WebP) өгнө.
+  images: {
+    formats: ["image/avif", "image/webp"],
+  },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
