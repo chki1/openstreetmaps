@@ -22,6 +22,8 @@
     --accent-ink: #ffffff;
     --accent-soft: #f0f0f2;
     --night: #000000;
+    --hero-fg: #1d1d1f;
+    --hero-night: 0;
     --danger: #c62828;
     --danger-soft: #fdecec;
     /* Газрын зураг дээр Монгол Улсаас гадна талыг далдлах өнгө. */
@@ -43,6 +45,8 @@
     --accent-ink: #000000;
     --accent-soft: #232325;
     --night: #000000;
+    --hero-fg: #ffffff;
+    --hero-night: 1;
     --danger: #ff6b61;
     --danger-soft: #3a1513;
     --map-mask: #000000;
@@ -63,6 +67,8 @@
         --accent-ink: #000000;
         --accent-soft: #232325;
         --night: #000000;
+        --hero-fg: #ffffff;
+        --hero-night: 1;
         --danger: #ff6b61;
         --danger-soft: #3a1513;
         --map-mask: #000000;
@@ -123,10 +129,71 @@
 /* --- Нүүр хуудасны дээд хэсэг: уртраг/өргөрөгийн сүлжээ --- */
 
 .graticule {
-    background-image: linear-gradient(rgb(255 255 255 / 0.08) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / 0.08) 1px, transparent 1px);
+    --grid: color-mix(in srgb, currentColor 8%, transparent);
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
     background-size: 72px 72px;
     background-position: -1px -1px;
     mask-image: radial-gradient(ellipse 80% 90% at 75% 30%, #000 30%, transparent 85%);
+}
+
+/*
+ * Дээд хэсгийн өдөр/шөнө: --hero-night (0..1) ба --hero-fg нь сэдвийн блокоос ирж, .hero дээр 700 ms-д шилжинэ.
+ * Зураг, бүрхүүл, бичиг бүгд эдгээрийг уншдаг тул нэг зэрэг солигдоно. @property-гүй бол шилжихгүй (шууд солигдоно).
+ * Transition тул хурдан дахин солиход эхнээс нь биш, байгаа цэгээсээ буцна.
+ */
+@property --hero-night {
+    syntax: "<number>";
+    inherits: true;
+    initial-value: 1;
+}
+
+@property --hero-fg {
+    syntax: "<color>";
+    inherits: true;
+    initial-value: #ffffff;
+}
+
+.hero {
+    color: var(--hero-fg);
+    background-color: color-mix(in srgb, #000000 calc(var(--hero-night) * 100%), #ffffff);
+    transition:
+        --hero-night 700ms cubic-bezier(0.65, 0, 0.35, 1),
+        --hero-fg 700ms cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+.hero-night {
+    opacity: var(--hero-night);
+}
+
+.hero-day {
+    opacity: calc(1 - var(--hero-night));
+}
+
+.hero-muted {
+    color: color-mix(in srgb, var(--hero-fg) 78%, transparent);
+}
+
+.hero-soft {
+    color: color-mix(in srgb, var(--hero-fg) 88%, transparent);
+}
+
+.hero-field {
+    --tw-ring-color: color-mix(in srgb, var(--hero-fg) 14%, transparent);
+}
+
+.hero-field:focus-within {
+    --tw-ring-color: color-mix(in srgb, var(--hero-fg) 30%, transparent);
+}
+
+.hero-outline {
+    border-color: color-mix(in srgb, var(--hero-fg) 35%, transparent);
+    transition-property: border-color, background-color;
+    transition-duration: 150ms;
+}
+
+.hero-outline:hover {
+    border-color: color-mix(in srgb, var(--hero-fg) 65%, transparent);
+    background-color: color-mix(in srgb, var(--hero-fg) 6%, transparent);
 }
 
 /* Дээд хэсгийн дэлхийн зураг маш удаан томорч, бага зэрэг шилжинэ (зөвхөн transform). */

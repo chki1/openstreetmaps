@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { IconMap, IconSearch } from "../components/ui/icons";
 import { UB_DISTRICTS } from "../lib/geo/ub-districts";
+import earthByDay from "../public/hero/earth-asia-day.webp";
 import earthAtNight from "../public/hero/earth-asia-night.webp";
 
 export const metadata = { title: "Нүүр хуудас" };
@@ -13,11 +14,14 @@ const HERO_FACTS = [
 ] as const;
 
 /**
- * Дээд хэсгийн дэвсгэр: Азийн шөнийн гэрэл (NASA Earth Observatory, Black Marble 2016, Suomi NPP VIIRS; АНУ-д
- * зохиогчийн эрхгүй). Монгол зургийн ~55% / 33%-д байгаа тул утсан дээр ч харагдахаар object-position-оор барина.
+ * Дээд хэсгийн дэвсгэр: Төв ба Зүүн Азийн өдөр/шөнийн зураг, яг ижил хэсэг (55–145° з.у., 22–62° х.ө.).
+ * Өдөр: NASA Blue Marble Next Generation (2004 оны 7-р сар). Шөнө: NASA Black Marble 2016. АНУ-д зохиогчийн эрхгүй.
+ * Сэдэв солигдоход globals.css-ийн --hero-night (0 өдөр, 1 шөнө) 700 ms-д шилжиж зураг, бүрхүүл, бичгийг хамт сольно.
  */
-const HERO_BLUR =
-  "data:image/webp;base64,UklGRj4AAABXRUJQVlA4IDIAAACwAQCdASoQAAcAA4BaJZwAAsf1h9kAAP731uYN0nW/3AftC5dpOHbz5Cat+PmTBT3oAA==";
+const DAY_BLUR =
+  "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAAAQAgCdASoQAAcAA4BaJYgCdAEM2XB2jywAAP7b6hxgMFlrvfDcfTdJqsTmqMs9Eyq9F93EfM1k3aZ9/Z8zJeOCEAAAAA==";
+const NIGHT_BLUR =
+  "data:image/webp;base64,UklGRjIAAABXRUJQVlA4ICYAAACwAQCdASoQAAcAA4BaJZQAAudr6OZAAP72qDPdwSUtYjn3sjHAAA==";
 
 /** Дүүргийн нэрийн цэгт ийм томруулалтаар газрын зургийг нээнэ (дүүрэг бүтнээрээ харагдана). */
 const DISTRICT_ZOOM = 11;
@@ -65,21 +69,41 @@ function Districts() {
 
 function Hero() {
   return (
-    <section className="relative isolate overflow-hidden border-b border-line bg-night text-white">
+    <section className="hero relative isolate overflow-hidden border-b border-line">
       <div className="absolute inset-0 -z-10 overflow-hidden" aria-hidden="true">
-        <Image
-          src={earthAtNight}
-          alt=""
-          fill
-          preload
-          sizes="100vw"
-          placeholder="blur"
-          blurDataURL={HERO_BLUR}
-          className="hero-drift object-cover object-[55%_33%]"
-        />
-        {/* Текст зүүн талд тул зүүн тал илүү бараан: цагаан бичиг 4.5:1-ээс дээш тодосголтой үлдэнэ. */}
-        <div className="absolute inset-0 bg-linear-to-r from-black/85 via-black/70 to-black/45 lg:via-black/55 lg:to-black/0" />
-        <div className="absolute inset-0 bg-linear-to-t from-black/45 to-transparent" />
+        <div className="hero-drift absolute inset-0">
+          {/* Өдрийн зураг үргэлж доор: шөнийнх дээр нь тодрохоор шилжилтийн дунд дэвсгэр цайрахгүй. */}
+          <Image
+            src={earthByDay}
+            alt=""
+            fill
+            sizes="100vw"
+            loading="lazy"
+            fetchPriority="low"
+            placeholder="blur"
+            blurDataURL={DAY_BLUR}
+            className="object-cover object-[54%_37%]"
+          />
+          <Image
+            src={earthAtNight}
+            alt=""
+            fill
+            preload
+            sizes="100vw"
+            placeholder="blur"
+            blurDataURL={NIGHT_BLUR}
+            className="hero-night object-cover object-[54%_37%]"
+          />
+        </div>
+        {/* Бичиг зүүн талд: тэр тал илүү бүрхэгдэж 4.5:1-ээс дээш тодосголтой үлдэнэ. Баруун тал зөвхөн том дэлгэцэд нээлттэй. */}
+        <div className="hero-day absolute inset-0">
+          <div className="absolute inset-0 bg-linear-to-r from-white/90 via-white/80 to-white/60 lg:via-white/60 lg:to-white/0" />
+          <div className="absolute inset-0 bg-linear-to-t from-white/50 to-transparent" />
+        </div>
+        <div className="hero-night absolute inset-0">
+          <div className="absolute inset-0 bg-linear-to-r from-black/85 via-black/70 to-black/45 lg:via-black/55 lg:to-black/0" />
+          <div className="absolute inset-0 bg-linear-to-t from-black/45 to-transparent" />
+        </div>
         <div className="graticule absolute inset-0 opacity-60" />
       </div>
       <div className="mx-auto max-w-6xl px-4 pt-12 pb-14 sm:px-6 sm:pt-16 sm:pb-16">
@@ -87,7 +111,7 @@ function Hero() {
           <h1 className="font-display text-[clamp(2rem,5vw,3.1rem)] leading-[1.1] font-medium tracking-[-0.015em] text-balance">
             OpenStreetMap Sample
           </h1>
-          <p className="mt-5 max-w-[52ch] text-[17px] leading-relaxed text-white/75">
+          <p className="mt-5 max-w-[52ch] text-[17px] leading-relaxed hero-muted">
             Газрын зураг дээр дурын цэгт дарж хаяг, далайн түвшнээс дээш өндөр, одоогийн цаг агаарыг нь харна. Газар,
             хаяг эсвэл what3words хаягаар хайж болно.
           </p>
@@ -97,7 +121,7 @@ function Hero() {
             <label htmlFor="hero-search" className="sr-only">
               Газар, хот эсвэл хаяг хайх
             </label>
-            <div className="flex items-center gap-2 rounded-full bg-white p-1.5 pl-5 shadow-[0_20px_50px_-20px_rgb(0_0_0/0.6)] ring-1 ring-white/20 focus-within:ring-4 focus-within:ring-white/30">
+            <div className="flex items-center gap-2 rounded-full bg-white p-1.5 pl-5 shadow-[0_20px_50px_-20px_rgb(0_0_0/0.6)] hero-field ring-1 focus-within:ring-4">
               <IconSearch size={20} className="shrink-0 text-night/50" />
               <input
                 id="hero-search"
@@ -120,17 +144,17 @@ function Hero() {
           </form>
 
           <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
-            <p className="flex gap-6 text-[15px] text-white/85">
+            <p className="hero-soft flex gap-6 text-[15px]">
               {HERO_FACTS.map(([n, label]) => (
                 <span key={label} className="flex items-baseline gap-1.5">
-                  <span className="text-[22px] font-semibold tabular-nums text-white">{n}</span>
+                  <span className="text-[22px] font-semibold tabular-nums">{n}</span>
                   {label}
                 </span>
               ))}
             </p>
             <Link
               href="/map"
-              className="inline-flex h-11 items-center gap-2 rounded-full border border-white/30 px-5 text-[15px] font-medium text-white transition-colors hover:border-white/60 hover:bg-white/5"
+              className="hero-outline inline-flex h-11 items-center gap-2 rounded-full border px-5 text-[15px] font-medium"
             >
               <IconMap size={18} />
               Газрын зураг
