@@ -7,6 +7,7 @@ import { FICTIONAL_POINTS } from "../../lib/geo/fictional-points";
 import type { LatLng } from "../../lib/geo/mongolia";
 import { RANK_STEPS } from "../../lib/geo/point-ranks";
 import { UB_DISTRICTS } from "../../lib/geo/ub-districts";
+import { Switch } from "../ui/Switch";
 import { IconClose, IconMap, IconPin, IconScatter, IconSearch } from "../ui/icons";
 import PlaceCard from "./PlaceCard";
 import SearchResults from "./SearchResults";
@@ -202,20 +203,24 @@ function LayersSection({ adminLayers, onToggleAdminLayer }: Pick<MapSidePanelPro
       <ul className="osm-layers" aria-label="Газрын зургийн давхарга">
         {ADMIN_LAYERS.map(({ key, label, count, icon: Icon }) => (
           <li key={key}>
-            <label className="osm-layer">
+            <div
+              className="osm-layer"
+              onClick={(e) => {
+                if ((e.target as HTMLElement).closest(".osm-switch")) return;
+                onToggleAdminLayer(key, !adminLayers[key]);
+              }}
+            >
               <span className="osm-layer__glyph">
                 <Icon size={15} />
               </span>
               <span className="osm-layer__name">{label}</span>
               <span className="osm-layer__count">{formatCount(count)}</span>
-              <input
-                type="checkbox"
-                role="switch"
-                className="osm-switch"
+              <Switch
                 checked={adminLayers[key]}
-                onChange={(e) => onToggleAdminLayer(key, e.target.checked)}
+                onCheckedChange={(v) => onToggleAdminLayer(key, v)}
+                label={label}
               />
-            </label>
+            </div>
             {key === "points" && adminLayers.points && <PointsLegend />}
           </li>
         ))}

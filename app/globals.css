@@ -196,6 +196,68 @@
     background-color: color-mix(in srgb, var(--hero-fg) 6%, transparent);
 }
 
+/* Сэдэв солих: View Transition-ийн анхдагч crossfade-г унтрааж, зөвхөн тойрог (JS clip-path) хөдөлнө. */
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+}
+
+/* Газрын зургийн дотор (Leaflet-ийн томруулах transform) хамаарахгүй. Шилжилтийн үед бүх өнгөний transition-г зогсооно: шинэ сэдэв тойрог дотор нэг агшинд бүрэн харагдана. */
+.theme-vt *:not(.theme-icon, .theme-icon *, .leaflet-container *),
+.theme-vt *::before,
+.theme-vt *::after {
+    transition: none !important;
+}
+
+/* startViewTransition-гүй хөтөч: өнгөнүүд 250 ms-д уусна. */
+.theme-fade *:not(.theme-icon, .theme-icon *, .leaflet-container *),
+.theme-fade *::before,
+.theme-fade *::after {
+    transition:
+        color 250ms ease,
+        background-color 250ms ease,
+        border-color 250ms ease,
+        outline-color 250ms ease,
+        fill 250ms ease,
+        stroke 250ms ease,
+        box-shadow 250ms ease,
+        --hero-night 250ms ease,
+        --hero-fg 250ms ease !important;
+}
+
+/* Нар ↔ сар: биеийн тойрог томорч, хайчлах тойрог орж ирж хавирган сар болно; цацрагууд 90° эргэж алга болно. */
+.theme-icon__body {
+    transform-box: fill-box;
+    transform-origin: center;
+    transform: scale(0.5);
+}
+.theme-icon__cut {
+    transform: translate(8px, -8px);
+}
+.theme-icon__rays {
+    transform-box: view-box;
+    transform-origin: 12px 12px;
+}
+:root[data-theme="dark"] .theme-icon__body { transform: scale(1); }
+:root[data-theme="dark"] .theme-icon__cut { transform: translate(0, 0); }
+:root[data-theme="dark"] .theme-icon__rays { transform: rotate(90deg) scale(0.4); opacity: 0; }
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) .theme-icon__body { transform: scale(1); }
+    :root:not([data-theme]) .theme-icon__cut { transform: translate(0, 0); }
+    :root:not([data-theme]) .theme-icon__rays { transform: rotate(90deg) scale(0.4); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .theme-icon__body,
+    .theme-icon__cut,
+    .theme-icon__rays {
+        transition:
+            transform 550ms cubic-bezier(0.32, 0.72, 0, 1),
+            opacity 300ms ease;
+    }
+}
+
 /* Дээд хэсгийн дэлхийн зураг маш удаан томорч, бага зэрэг шилжинэ (зөвхөн transform). */
 @media (prefers-reduced-motion: no-preference) {
     .hero-drift {
