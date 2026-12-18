@@ -61,7 +61,7 @@ function Hero() {
       <div className="mx-auto max-w-6xl px-4 pt-12 pb-14 sm:px-6 sm:pt-16 sm:pb-16">
         <div className="max-w-2xl">
           <h1 className="font-display text-[clamp(2rem,5vw,3.1rem)] leading-[1.1] font-medium tracking-[-0.015em] text-balance">
-            Монгол орны аймаг, хотуудын мэдээлэл
+            OpenStreetMap Sample
           </h1>
           <p className="mt-5 max-w-[52ch] text-[17px] leading-relaxed text-white/75">
             Газрын зураг дээр дурын цэгт дарж хаяг, далайн түвшнээс дээш өндөр, одоогийн цаг агаарыг нь харна. Газар,

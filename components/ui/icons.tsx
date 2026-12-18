@@ -289,16 +289,24 @@ export function IconAuto(p: IconProps) {
 }
 
 /** Сайтын тэмдэг: анхааруулгын гурвалжин. */
+/**
+ * Сайтын лого: улаан утасны бүхээг (энгийн, ерөнхий хэлбэр). Холбоос өөрөө нэртэй тул aria-hidden.
+ * Табын жижиг хувилбар нь app/icon.svg (16 px-д уншигдахаар хялбаршуулсан).
+ */
 export function BrandMark({ className = "" }: { className?: string }) {
   return (
-    <span
-      className={`inline-grid h-8 w-8 shrink-0 place-items-center rounded-[10px] bg-night text-white ring-1 ring-white/10 ${className}`}
-      aria-hidden="true"
-    >
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-        <path d="M12 3.5 21.5 20h-19L12 3.5Z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-        <circle cx="12" cy="15.2" r="1.9" fill="#eab308" />
-      </svg>
-    </span>
+    <svg className={`h-8 w-8 shrink-0 ${className}`} viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+      <rect x="5" y="27" width="22" height="3" rx="1" fill="#9b1c1c" />
+      <path d="M7 27.5V8.5C7 6.2 9.5 4.5 16 4.5S25 6.2 25 8.5V27.5Z" fill="#d62828" />
+      <rect x="9" y="8" width="14" height="4" rx="1" fill="#fff6e5" />
+      <path d="M13.3 11c0-1.9 5.4-1.9 5.4 0" fill="none" stroke="#9b1c1c" strokeWidth="1.1" strokeLinecap="round" />
+      <rect x="12.3" y="10.3" width="2.2" height="1.1" rx=".5" fill="#9b1c1c" />
+      <rect x="17.5" y="10.3" width="2.2" height="1.1" rx=".5" fill="#9b1c1c" />
+      <g fill="#fff6e5">
+        {[14, 17.4, 20.8].map((y) =>
+          [10.5, 14.5, 18.5].map((x) => <rect key={`${x}-${y}`} x={x} y={y} width="3" height="2.6" rx=".4" />),
+        )}
+      </g>
+    </svg>
   );
 }
